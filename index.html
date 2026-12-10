@@ -2148,6 +2148,10 @@ window.addEventListener('error', function (e) {
     v.noise({ dur: 0.02, g: 0.30, filter: { type: 'highpass', f0: 4200, f1: 8000 } });
     v.osc({ type: 'sine', f0: 2200, f1: 2200, dur: 0.03, g: 0.16, attack: 0.001 });
   });
+  def('talk',.23,function (v) {
+    v.osc({type:'triangle',f0:440,f1:466,dur:.09,g:.11,attack:.006});
+    v.osc({t:.084,type:'triangle',f0:660,f1:690,dur:.13,g:.10,attack:.006});
+  });
   def('ui_ok', 0.12, function (v) {          // 确认
     v.osc({ type: 'sine', f0: 880, f1: 1320, dur: 0.09, g: 0.24, attack: 0.002 });
     v.osc({ type: 'sine', f0: 1760, f1: 2640, dur: 0.06, g: 0.09, attack: 0.002 });
@@ -3650,7 +3654,7 @@ window.addEventListener('error', function (e) {
   MA.mechs = {
     iron: {
       id: 'iron', name: '铁卫', role: '均衡', tags: ['impact', 'guard'], cost: 0,
-      desc: '装甲、速度、火力都够用。',
+      desc: '中型装甲机体，铁壁型能减免正面伤害。',
       stats: { hp: 120, speed: 100, r: 9, dashCd: 2.2, dashCharges: 1, stompR: 36, stompCd: 5, stompDmg: 32, heatMax: 100, dmgMul: 1, rateMul: 1, shield: 0, mana: 0, ramDmg: 0 },
       pal: { dark: 0x1c2c52, main: 0x2f4a7d, lite: 0x4a6fa5, accent: 0xf2b63c, steel: 0x8c93a3, steelD: 0x5c6373, glow: 0xffc24d, jet: 0xff8a3c },
       legs: 'std', thr: 'std',
@@ -3825,7 +3829,7 @@ window.addEventListener('error', function (e) {
   }
   frame('apiary', 'iron', {
     name: '蜂箱', role: '导弹支援', cost: 16, tags: ['missile', 'elec'],
-    desc: '邮政分拣机改装。导弹送货上门，签收请站好。',
+    desc: '由分拣机改装，自带自动导弹。',
     legs: 'sprinter', thr: 'dodge', starter: { main: 'homing', auto: 'drone' },
     stats: { hp: 98, speed: 112, heatMax: 116, dashCd: 1.9, dmgMul: 0.94 },
     pal: { main: 0x2c776b, lite: 0xa1d1a3, accent: 0xf4ae53, dark: 0x253c44, glow: 0xffe39b, jet: 0xf68942 },
@@ -3865,7 +3869,7 @@ window.addEventListener('error', function (e) {
   }
   frame('stove', 'iron', {
     name: '灶王', role: '近火压制', cost: 0, tags: ['fire', 'guard'], ability: 'stomp',
-    desc: '街坊众筹的流动大排档。锅气太足，只好转行巡街。',
+    desc: '用流动炉车改装的喷火机甲，猛火档延长射程。',
     legs: 'std', thr: 'std', starter: { main: 'flame', sub: 'boomerang' },
     stats: { hp: 118, speed: 96, shield: 10, heatMax: 132 },
     pal: { main: 0xb64e36, lite: 0xffc78b, dark: 0x3a292e, accent: 0xe2b45a, glow: 0xffdf7c, jet: 0xff7545 },
@@ -3874,7 +3878,7 @@ window.addEventListener('error', function (e) {
   });
   frame('heron', 'gale', {
     name: '夜鹭', role: '冰霜游击', cost: 14, tags: ['cryo', 'elec'], ability: 'stomp',
-    desc: '冷库屋顶的巡夜员。它看你一眼，可能只是在对焦。',
+    desc: '机动侦察机甲，适合短冲刺和隔墙双曝。',
     legs: 'sprinter', thr: 'dodge', starter: { main: 'arc', sub: 'boomerang' },
     stats: { hp: 80, shield: 8, speed: 138, dashCd: 1.65, dmgMul: 0.94 },
     pal: { main: 0x44768c, lite: 0xd1e9df, dark: 0x203643, accent: 0xebbd72, glow: 0x98ffe6, jet: 0x6ab7ff },
@@ -3933,7 +3937,7 @@ window.addEventListener('error', function (e) {
   }
   frame('medic', 'iron', {
     name: '担架队', role: '诱敌救援', cost: 0, tags: ['guard','armor'], legs: 'std', thr: 'std',
-    desc: '楼下卫生站的双担架。怪兽也会叫号，过号请重新排队。', starter: { main: 'beacon', sub: 'boomerang' },
+    desc: '用救援信标引开地面敌人，回收信标补临盾。', starter: { main: 'beacon', sub: 'boomerang' },
     stats: { hp: 124, speed: 102, shield: 14, heatMax: 107 },
     pal: { main: 0x48a28d, lite: 0xe0e8d0, dark: 0x263f46, accent: 0xf18d67, glow: 0x97ffb4, jet: 0xf3897a },
     vols: { torso: ambulance, form: function (p) { return stretcher(p,false); } },
@@ -3941,7 +3945,7 @@ window.addEventListener('error', function (e) {
   });
   frame('loom', 'gale', {
     name: '梭娘', role: '封街织网', cost: 12, tags: ['elec','cryo'], legs: 'skates', thr: 'std',
-    desc: '从街角裁缝铺借来的双梭头。只接加急件，包锁边。', starter: { main: 'warpwire', sub: 'arc' },
+    desc: '双梭头可在两处支点之间拉起绊网。', starter: { main: 'warpwire', sub: 'arc' },
     stats: { hp: 95, speed: 108, shield: 9, heatMax: 120 },
     pal: { main: 0x765d9e, lite: 0xdec8ef, dark: 0x35344d, accent: 0xcc9980, glow: 0xdfaaff, jet: 0x84d4c8 },
     vols: { torso: spindle, form: function (p) { return loomFrame(p,false); } },
@@ -3949,7 +3953,7 @@ window.addEventListener('error', function (e) {
   });
   frame('beat', 'hammer', {
     name: '鼓点', role: '移动回拍', cost: 14, tags: ['impact','mobility'], legs: 'spring', thr: 'std',
-    desc: '广场舞借了它的低音炮。物业要求十点以后改成静音。', starter: { main: 'backbeat', sub: 'scatter' },
+    desc: '声环先向外扩散，再朝机甲当前位置收回。', starter: { main: 'backbeat', sub: 'scatter' },
     stats: { hp: 108, speed: 106, shield: 6, heatMax: 108, dmgMul: 1, rateMul: 1, dashCd: 1.85 },
     pal: { main: 0xb95873, lite: 0xf8d8b5, dark: 0x3d3041, accent: 0xf4b46e, glow: 0xffaca8, jet: 0xf5d277 },
     vols: { torso: bandstand, form: function (p) { return cymbals(p,false); } },
@@ -4369,13 +4373,13 @@ window.addEventListener('error', function (e) {
       proj: cannonProj, icon: cannonIcon
     },
     scatter: {
-      id: 'scatter', name: '霰弹枪', desc: '贴脸一枪八发，远处就没用了。', kind: 'shot', cost: 0,
+      id: 'scatter', name: '霰弹枪', desc: '近距离一次打出八发散弹。', kind: 'shot', cost: 0,
       tags: ['impact'],
       dmg: 7, rate: 1.7, speed: 380, spread: 0.4, heat: 22, pellets: 8, pierce: 0, life: 0.4, r: 2, knock: 16, color: 0xe8872a,
       proj: scatterProj, icon: scatterIcon
     },
     rocket: {
-      id: 'rocket', name: '火箭巢', desc: '慢，但爆炸范围大，楼也炸得动。', kind: 'shot', cost: 0,
+      id: 'rocket', name: '火箭巢', desc: '发射慢速火箭，范围爆炸会波及建筑。', kind: 'shot', cost: 0,
       tags: ['blast'],
       dmg: 36, rate: 1.5, speed: 200, spread: 0.1, heat: 26, pellets: 1, pierce: 0, life: 1.5, r: 3, knock: 30, aoe: 30, bld: 45, rocket: true, color: 0xe8615a,
       proj: rocketProj, icon: rocketIcon
@@ -4395,25 +4399,25 @@ window.addEventListener('error', function (e) {
 
     /* ==================== 新武器 ==================== */
     flame: {
-      id: 'flame', name: '焚风', desc: '按住不放就是一条火舌，近处持续灼烧。', kind: 'flame', cost: 10,
+      id: 'flame', name: '焚风', desc: '按住持续喷火，灼烧近处敌人。', kind: 'flame', cost: 10,
       tags: ['fire'],
       dps: 34, range: 78, arc: 0.42, burn: 1, tick: 0.1, heat: 16, color: 0xe8872a,
       proj: flameProj, icon: flameIcon
     },
     lob: {
-      id: 'lob', name: '闷雷', desc: '抛出榴弹，越过楼体落地炸开，楼也炸得动。', kind: 'lob', cost: 12,
+      id: 'lob', name: '闷雷', desc: '榴弹可越过楼体，爆炸会波及建筑。', kind: 'lob', cost: 12,
       tags: ['blast'],
       dmg: 46, rate: 1.1, range: 250, aoe: 44, bld: 60, heat: 30, apex: 46, r: 4, color: 0xf2b63c,
       proj: lobProj, icon: lobIcon
     },
     homing: {
-      id: 'homing', name: '追猎', desc: '自动锁定最近的怪兽，一轮三发。锁定目标这事，需求方也擅长。', kind: 'homing', cost: 14,
+      id: 'homing', name: '追猎', desc: '自动锁定最近的敌人，每轮发射三枚导弹。', kind: 'homing', cost: 14,
       tags: ['missile'],
       dmg: 16, rate: 1.4, locks: 3, lockRange: 230, aoe: 16, speed: 240, turn: 6, life: 3, heat: 20, r: 3, color: 0xff6a3c,
       proj: homingProj, icon: homingIcon
     },
     boomerang: {
-      id: 'boomerang', name: '回旋盾', desc: '盾盘在三只敌人间弹射，然后飞回手中。签收免邮。', kind: 'boomerang', cost: 14,
+      id: 'boomerang', name: '回旋盾', desc: '盾盘在敌人间弹射，最多命中三个目标，再飞回手中。', kind: 'boomerang', cost: 14,
       tags: ['impact', 'guard'],
       dmg: 24, range: 190, speed: 350, hits: 3, knock: 36, rate: 1.2, heat: 18, r: 6, color: 0x9ad9ff,
       proj: boomerangProj, icon: boomerangIcon
@@ -4425,25 +4429,25 @@ window.addEventListener('error', function (e) {
       proj: voidProj, icon: voidIcon
     },
     ram: {
-      id: 'ram', name: '冲角', desc: '按住蓄力，松手就撞，楼照撞，理由照写。', kind: 'ram', cost: 16,
+      id: 'ram', name: '冲角', desc: '按住蓄力，松键冲撞。不同档位影响距离与伤害，可撞坏建筑。', kind: 'ram', cost: 16,
       tags: ['impact'],
       charge: 0.7, dist: [110, 240], dmg: [40, 110], width: 16, bld: 220, endBlast: 36, rate: 0.6, heat: 30, color: 0xffc24d,
       proj: ramProj, icon: ramIcon
     },
     marksman: {
-      id: 'marksman', name: '磁轨钉', desc: '一根钉子穿过三个目标，楼挡不住。', kind: 'shot', cost: 12,
+      id: 'marksman', name: '磁轨钉', desc: '穿过建筑，可贯穿三个敌人。', kind: 'shot', cost: 12,
       tags: ['impact'],
       dmg: 58, rate: 1.25, speed: 720, spread: 0.004, heat: 30, pellets: 1, pierce: 2, knock: 40, critMul: 3, life: 0.7, r: 2, color: 0xbfeaff,
       proj: marksmanProj, icon: marksmanIcon
     },
     field: {
-      id: 'field', name: '电网幕', desc: '前方铺一片电网，站进来的都减速挨电。', kind: 'field', cost: 12,
+      id: 'field', name: '电网幕', desc: '布下电网，使范围内的敌人减速并持续受伤。', kind: 'field', cost: 12,
       tags: ['elec'],
       r: 52, dur: 5, dps: 8, slow: 0.4, rate: 0.5, range: 150, heat: 22, color: 0x8fe0c0,
       proj: fieldProj, icon: fieldIcon
     },
     seam: {
-      id: 'seam', name: '折街剪', desc: '在准星横切一道空间裂缝，穿楼切开整排敌人。空间折叠，不占公摊。',
+      id: 'seam', name: '折街剪', desc: '在准星横开裂缝，穿过建筑切伤一列敌人。',
       kind: 'seam', tags: ['void', 'impact'], need: 'magic', cost: 18, dmg: 45, rate: 1.15,
       range: 195, width: 7, heat: 25, color: 0xc39bff, proj: voidProj, icon: function () {
         var v = new SS.Vol(14, 14, 12);
@@ -4455,7 +4459,7 @@ window.addEventListener('error', function (e) {
       }
     },
     kiln: {
-      id: 'kiln', name: '流动夜宵摊', desc: '抛出一锅红油，落地留火三秒。守住巷口，等怪自己下锅。',
+      id: 'kiln', name: '流动夜宵摊', desc: '抛出燃烧弹，落地后持续燃烧三秒。',
       kind: 'lob', tags: ['fire', 'blast'], cost: 14, dmg: 19, rate: 0.85, range: 190,
       aoe: 29, heat: 26, apex: 40, r: 4, color: 0xffb55e, proj: lobProj, icon: function () {
         var v = new SS.Vol(14, 14, 12);
@@ -4466,7 +4470,7 @@ window.addEventListener('error', function (e) {
       }
     },
     relay: {
-      id: 'relay', name: '路边充电桩', desc: '在准星部署电桩，四次放电锁定近敌并跳跃。充电三秒，通话两巷。',
+      id: 'relay', name: '路边充电桩', desc: '部署电桩，自动锁定近敌，放出四次连锁电击。',
       kind: 'relay', tags: ['elec', 'guard'], cost: 16, dmg: 11, rate: 0.65, range: 175,
       r: 57, heat: 26, color: 0x8fe0c0, proj: chargingPost, icon: chargingPost
     },
@@ -4487,7 +4491,7 @@ window.addEventListener('error', function (e) {
       hits: 2, knock: 43, range: 145, heat: 19, color: 0x82dbf0, proj: refundDisc, icon: refundDisc
     },
     exposure: {
-      id: 'exposure', name: '双曝相机', desc: '在准星处隔墙连拍两次。留在取景框里的怪兽吃双曝加成。拍完即走，底片不退。',
+      id: 'exposure', name: '双曝相机', desc: '隔墙连拍两次，两次都被拍到的敌人受额外伤害。',
       kind: 'exposure', tags: ['void'], need: 'magic', cost: 18, dmg: 27, rate: 0.85,
       range: 192, r: 38, heat: 24, color: 0xcba0ff, proj: voidProj, icon: function () {
         var v = new SS.Vol(14, 14, 13);
@@ -7180,7 +7184,7 @@ window.addEventListener('error', function (e) {
     colors: [0xd9cdb4, 0xf4ecd8, 0x8f8266, 0x6ec5e8]
   }, function (seed) { return buildShielder(DEFS.shielder, seed); }, animateShielder);
   DEFS.bomber = K({
-    id: 'bomber', name: '自爆信使', desc: '只送到最后一步的快递员，签收方式：当场自爆。', ai: 'bomber', nav: 'small',
+    id: 'bomber', name: '自爆信使', desc: '靠近时自爆。看见闪光就拉开距离。', ai: 'bomber', nav: 'small',
     r: 7, h: 12, hp: 26, speed: 96, dmg: 26, cd: 0, scrap: [1, 3], cost: 2, tier: 1, colors: [0xe8872a, 0xf7d95a, 0x3a2f1e, 0xfff3c4]
   }, function (seed) { return buildBomber(DEFS.bomber, seed); }, animateBomber);
   DEFS.hive = K({
@@ -9826,17 +9830,17 @@ window.addEventListener('error', function (e) {
     def.ai = def.boss ? 'boss' : 'streetMachine';
     (def.boss ? MA.bosses : MA.kaiju)[def.id] = def;
   }
-  register({ id:'cone', name:'雪糕筒巡查员', desc:'橙灯亮起后，沿锁死的虚线开罚单。横移一步就能拒签。', r:8,h:23,hp:32,speed:51,dmg:7,cd:2.7,cost:2,tier:0,nav:'small',scrap:[2,3],colors:[EMBER,CREAM,INK,SIGNAL] });
-  register({ id:'roller', name:'旱冰外卖虾', desc:'超时就滑铲！锁定送餐方向以后不能拐弯，往两侧让路。', r:9,h:18,hp:43,speed:73,dmg:10,cd:2.8,cost:2,tier:0,nav:'small',scrap:[2,4],colors:[0xef705b,TEAL,INK,CREAM] });
-  register({ id:'steamer', name:'早八蒸笼', desc:'两份早饭同时出锅。错开地上的落点，就可以趁它揭盖时靠近。', r:10,h:20,hp:58,speed:42,dmg:10,cd:3.6,cost:3,tier:1,nav:'small',scrap:[3,5],colors:[BRASS,CREAM,INK,SIGNAL] });
-  register({ id:'speaker', name:'扰民低音炮', desc:'音爆只命中两条圆线之间。贴到音箱脚边，反而是清静之地。', r:10,h:28,hp:76,speed:43,dmg:12,cd:3.2,cost:3,tier:1,nav:'small',scrap:[3,5],colors:[0x46415e,SIGNAL,INK,BRASS] });
+  register({ id:'cone', name:'雪糕筒巡查员', desc:'橙灯亮起后沿虚线射击，横移躲开。', r:8,h:23,hp:32,speed:51,dmg:7,cd:2.7,cost:2,tier:0,nav:'small',scrap:[2,3],colors:[EMBER,CREAM,INK,SIGNAL] });
+  register({ id:'roller', name:'旱冰外卖虾', desc:'锁定方向后直线飞铲，朝两侧躲。', r:9,h:18,hp:43,speed:73,dmg:10,cd:2.8,cost:2,tier:0,nav:'small',scrap:[2,4],colors:[0xef705b,TEAL,INK,CREAM] });
+  register({ id:'steamer', name:'早八蒸笼', desc:'同时标出两个蒸汽落点，绕过落点再近身。', r:10,h:20,hp:58,speed:42,dmg:10,cd:3.6,cost:3,tier:1,nav:'small',scrap:[3,5],colors:[BRASS,CREAM,INK,SIGNAL] });
+  register({ id:'speaker', name:'扰民低音炮', desc:'音爆只伤及外圈，靠近圈心可躲。', r:10,h:28,hp:76,speed:43,dmg:12,cd:3.2,cost:3,tier:1,nav:'small',scrap:[3,5],colors:[0x46415e,SIGNAL,INK,BRASS] });
   register({ id:'clinic', name:'扫码续命机', desc:'飞在后排为一只伤员补焊，自己受损无法续费。击晕能打断校验。', r:8,h:22,z:17,hp:46,speed:49,dmg:7,cd:4,cost:3,tier:1,nav:'fly',scrap:[4,5],colors:[CREAM,TEAL,INK,0xa5f1b4] });
   register({ id:'stamp', name:'已读盖章器', desc:'拍下你刚才的位置，两道红印交叉落下。走斜线，绕开整张单据。', r:10,h:23,hp:82,speed:43,dmg:13,cd:3.4,cost:4,tier:2,nav:'small',scrap:[4,6],colors:[0xba4059,CREAM,INK,EMBER] });
   register({ id:'magnet', name:'超重行李磁铁', desc:'先把机甲吸向地上圆心，随后集中称重。吸力结束还有半秒逃离。', r:11,h:22,hp:105,speed:40,dmg:14,cd:4.2,cost:4,tier:3,nav:'small',scrap:[4,7],colors:[0xb35461,0x5088a8,INK,TEAL] });
   register({ id:'kite', name:'电子鸽哨', desc:'双轨中缝每轮错位，第三次发射追人纸鸽。绕到墙后，或击晕发令员让纸鸽直飞。', r:8,h:12,z:23,hp:48,speed:63,dmg:11,cd:3.0,cost:3,tier:2,nav:'fly',scrap:[3,5],colors:[TEAL,VIOLET,INK,CREAM] });
   register({ id:'switchyard', name:'末班调度长', desc:'先亮灯，后发车。看清双轨之间的空隙。半血后，下一班还会开过刚才的空轨。', boss:true,r:21,h:42,hp:1320,speed:46,dmg:16,cd:2.1,nav:'big',scrap:[50,63],colors:[0xb54e41,BRASS,INK,TEAL] });
   register({ id:'kiln', name:'火候仙人', desc:'会走路的砖窑。炉心环内可以近身；半血后还会补烧圆心，烘完赶紧换位。', boss:true,r:24,h:39,hp:1720,speed:44,dmg:20,cd:2.2,nav:'big',scrap:[64,76],colors:[0xb96845,BRASS,INK,EMBER] });
-  register({ id:'orrery', name:'天文台代班', desc:'值班的星盘先记录坐标，再让星星排队落地。半血后，交叉经纬线也会加入观测。', boss:true,r:20,h:39,z:15,hp:1950,speed:48,dmg:18,cd:2.0,nav:'fly',scrap:[70,85],colors:[VIOLET,BRASS,TEAL,CREAM] });
+  register({ id:'orrery', name:'天文台代班', desc:'星盘锁定原位置落星，半血后追加交叉光束。', boss:true,r:20,h:39,z:15,hp:1950,speed:48,dmg:18,cd:2.0,nav:'fly',scrap:[70,85],colors:[VIOLET,BRASS,TEAL,CREAM] });
   function circle(x, y, outer, inner) { return { shape:'circle', x:x, y:y, r:outer, inner:inner || 0 }; }
   function stripe(x, y, angle, length, width) {
     return { shape:'line', x:x, y:y, ux:Math.cos(angle), uy:Math.sin(angle), len:length, r:width };
@@ -13554,31 +13558,12 @@ window.addEventListener('error', function (e) {
   'use strict';
   var MA = global.MA;
   var routes = [[0], [1, 6, 9, 14], [2, 7, 10, 15], [3, 12, 16], [4, 8, 11, 17], [5, 13, 18]];
-  var bonuses = [
-    ['medkit', '楼下的大夫给你留了药'],
-    ['cell', '霓虹灯箱借你一格电'],
-    ['coolant', '师傅递来一壶散热剂'],
-    ['medkit', '井盖下送来急救包'],
-    ['stun', '街坊把路由器重启了'],
-    ['double', '码头给你算双倍工钱'],
-    ['cell', '站务员借你备用电池'],
-    ['coolant', '窑口师傅请你降降温'],
-    ['star', '观测员替你摘了颗星'],
-    ['insurance', '散场有雨 · 前台借你通行伞'],
-    ['tea', '加冰不加价 · 菜场送来巨杯冰茶'],
-    ['runner', '签收成功，附送一张车票'],
-    ['coolant', '排队放水 · 冷却剂已经接满'],
-    ['flux', '盖好骑缝章 · 备用电源准予出库'],
-    ['tea', '村里送来一杯凉茶'],
-    ['coolant', '驿站送来防暑冷却剂'],
-    ['cell', '勘测员送来备用电池'],
-    ['medkit', '救生员送来急救包'],
-    ['flux', '耐压舱送来备用电源']
-  ];
+  var bonuses = ['medkit','cell','coolant','medkit','stun','double','cell','coolant','star',
+    'insurance','tea','runner','coolant','flux','tea','coolant','cell','medkit','flux'];
   var horizons = [18, 38];
   var supportByDistrict = ['repair', 'repair', 'shield', 'repair', 'repair', 'freight', 'freight', 'freight', 'shield', 'shield', 'repair', 'freight', 'freight', 'shield', 'repair', 'freight', 'shield', 'repair', 'shield'];
   var expeditionSupport = ['repair','shield','freight'];
-  var expeditionGifts = { repair:['medkit','当地救护站送来急救包'], shield:['cell','前哨补给站送来护盾电池'], freight:['coolant','运输队送来冷却剂'] };
+  var expeditionGifts = {repair:'medkit',shield:'cell',freight:'coolant'};
   MA.districts.forEach(function (d, index) {
     var sector = d.expedition;
     if (!sector) return;
@@ -13592,9 +13577,9 @@ window.addEventListener('error', function (e) {
   MA.DISTRICTS = routes.length;
   if (MA.expeditionFoes) MA.expeditionFoes.bindAll();
   var services = {
-    shield: { name: '护盾', desc: '25秒临盾 +48', radio: '街坊联防 · 防护车已接入' },
-    repair: { name: '急救', desc: '修复25%并持续回血', radio: '街坊联防 · 医疗车已到场' },
-    freight: { name: '货运', desc: '重随 +1、零件 +16', radio: '街坊联防 · 加急件已签收' }
+    shield: { name: '护盾', desc: '25秒临盾 +48' },
+    repair: { name: '急救', desc: '修复25%并持续回血' },
+    freight: { name: '货运', desc: '重随 +1、零件 +16' }
   };
   function service(di) { return services[supportByDistrict[di]]; }
 
@@ -13669,11 +13654,12 @@ window.addEventListener('error', function (e) {
     if (kind === 'shield') {
       p.tmpShield += 48; p.tmpShieldT = Math.max(p.tmpShieldT, 25);
     } else if (kind === 'repair') {
-      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.25); G.applySupply('medkit');
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.25);
+      G.applySupply('medkit','联防急救');
+      return;
     } else { run.rerolls++; run.scrap += 16; }
     G.sfx('buff');
-    G.texts.push({ x: p.x, y: p.y, z: 45, v: services[kind].desc, col: 0x9ae1b2, life: 1.8, max: 1.8 });
-    G.setBanner(services[kind].radio, 2.3);
+    G.texts.push({ x: p.x, y: p.y, z: 45, v: '联防 · ' + services[kind].desc, col: 0x9ae1b2, life: 1.8, max: 1.8 });
   }
 
   function guardTick(G, dt) {
@@ -13691,10 +13677,9 @@ window.addEventListener('error', function (e) {
     run.scrap += bonus; run.shopBonus += bonus;
     if (g.count === 2) {
       var gift = bonuses[index(run, leg)];
-      G.applySupply(gift[0]);
-      G.setBanner(gift[1], 1.9);
+      G.applySupply(gift,'守屋 +' + bonus + ' 零件 · ' + MA.pickups[gift].name);
     } else {
-      G.setBanner('街坊谢礼 +' + bonus + ' 零件', 1.6); G.sfx('coin');
+      G.setBanner('守屋 +' + bonus + ' 零件', 1.6); G.sfx('coin');
     }
   }
 
@@ -13844,7 +13829,7 @@ window.addEventListener('error', function (e) {
     this.sfxQ = [];
     this.shake = 0; this.hitstop = 0; this.hsCd = 0; this.flash = 0; this.flashCol = 0xffffff; this.hitMark = 0; this.edge = 0;
     this.phase = ''; this.phaseT = 0; this.wave = null; this.fly = null;
-    this.input = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, fire2: false, dash: false, stomp: false, form: false };
+    this.input = { mx: 0, my: 0, ax: 0, ay: 0, fire: false, fire2: false, dash: false, stomp: false, form: false, interact: false };
     this.cam = { x: 480, y: 352 };
     this.offer = null; this.shop = null; this.banner = null; this.summary = null;
     this.hpScale = 1; this.hpMul = 1;
@@ -14260,7 +14245,8 @@ window.addEventListener('error', function (e) {
     MA.campaign.enter(this);
     if (MA.campaign.ledger(run).friendly >= 3) w.shutterShops();
     this.enterDispatch();
-    this.setBanner(boss ? MA.bosses[d.boss].name : d.name, 1.7);
+    this.enterProducer();
+    this.banner = null;
     if (boss && !run.reliefId && i < MA.DISTRICTS * MA.ALLEYS - 1) this.nextWorld = this.makeWorld(i + 1, true);
   };
   Game.prototype.toTitle = function () {
@@ -14309,7 +14295,7 @@ window.addEventListener('error', function (e) {
     this.cam.x = p.x; this.cam.y = p.y + p.z / MA.TAN_E;
     this.clearEntities();
     this.st.time = nw.time;
-    this.setBanner('进入 ' + nw.dcfg.name + ' 空域', 1.5);
+    this.banner = null;
   };
   Game.prototype.setFlightDestination = function (id) {
     var f = this.fly;
@@ -14324,7 +14310,6 @@ window.addEventListener('error', function (e) {
     this.run.route[leg] = district;
     f.confirmedId = id;
     f.t = 0;
-    this.setBanner('航向已确认 · ' + this.world.dcfg.name, 1.8);
     this.sfx('swap');
     return true;
   };
@@ -14397,9 +14382,6 @@ window.addEventListener('error', function (e) {
     if (wv.idx < wv.list.length - 1) {
       if (wv.idx < 0 || alive <= 1 || (wv.since > 16 && alive <= 3)) {
         wv.idx++; wv.since = 0; wv.deployed = 0; this.enqueueWave(wv.list[wv.idx]);
-        if (wv.idx > 0 && !wv.boss) {
-          this.setBanner('第 ' + (wv.idx + 1) + ' 波', 1.2);
-        }
       }
     } else if (alive === 0) wv.done = true;
   };
@@ -14420,7 +14402,7 @@ window.addEventListener('error', function (e) {
   };
   Game.prototype.makeElite = function (k) {
     k.elite = true; k.hp *= 2.5; k.maxHp *= 2.5; k.sx0 = 1.22;
-    this.setBanner('精英：' + k.def.name, 1.6); this.sfx('elite');
+    this.sfx('elite');
   };
   Game.prototype.spawnKaiju = function (kind, x, y, useRoads) {
     var def = MA.kaiju[kind], w = this.world, m, k;
@@ -14460,7 +14442,6 @@ window.addEventListener('error', function (e) {
     var k = this.makeKaiju(def, best.x, best.y);
     k.wait = 2.4;
     this.tele.push({ x: k.x, y: k.y, t: 2.4, max: 2.4, r: def.r + 12, kind: 'boss' });
-    this.setBanner('首领：' + def.name, 2.4);
     this.sfx('boss');
     this.codex('bosses', def.id);
     return k;
@@ -15259,11 +15240,11 @@ window.addEventListener('error', function (e) {
     var id = ids[Math.floor(this.rnd() * ids.length)], a = this.vrnd() * TAU;
     this.pickups.push({ supply: id, x: x, y: y, z: 8, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, vz: 120, val: 0, age: 0, life: 40 });
   };
-  Game.prototype.applySupply = function (id) {
+  Game.prototype.applySupply = function (id, notice) {
     var p = this.player, d = MA.pickups[id], ks = this.kaiju, i, k;
     if (!d) return;
     this.sfx(id === 'star' ? 'star' : 'buff');
-    this.texts.push({ x: p.x, y: p.y, z: 44, v: d.name, life: 1.2, max: 1.2, col: d.color === undefined ? P.goldL : d.color });
+    this.texts.push({ x: p.x, y: p.y, z: 44, v: notice || d.name, life: 1.2, max: 1.2, col: d.color === undefined ? P.goldL : d.color });
     switch (d.kind) {
       case 'medkit': p.buffs.medkit = d.dur; break;
       case 'star': p.buffs.star = d.dur; this.flash = 0.2; this.flashCol = 0xfff6c0; break;
@@ -15735,7 +15716,7 @@ window.addEventListener('error', function (e) {
     this.applyOffer(this.offer[i]); this.offer = null; this.sfx('pick');
     if (this.wave && this.wave.workshop) {
       this.wave.workshop = false; this.state = 'play'; this.player.inv = Math.max(this.player.inv, 0.65);
-      this.setBanner('现场改装完毕 · 第二波', 1.4);
+      this.banner = null;
     } else if (!this.openShop(true)) this.nextAlley();
     return true;
   };
@@ -15874,6 +15855,7 @@ window.addEventListener('error', function (e) {
           }
           if (this.nextWorld) this.nextWorld.bakeStep();
           this.updatePlayer(dt);
+          this.updateProducer();
           this.updateDispatch(dt);
           this.updateWave(dt);
           this.updateKaiju(dt);
@@ -15911,7 +15893,7 @@ window.addEventListener('error', function (e) {
       }
     }
     if (!bufferControls) {
-      this.input.dash = false; this.input.stomp = false; this.input.form = false; this.input.drive = false; this.input.pilotSkill = false;
+      this.input.dash = false; this.input.stomp = false; this.input.form = false; this.input.drive = false; this.input.pilotSkill = false; this.input.interact = false;
     }
   };
 
@@ -16191,49 +16173,49 @@ window.addEventListener('error', function (e) {
 (function (MA) {
   'use strict';
   MA.letters = {
-    old: ['修锁铺的孙师傅', '你们铁卫的大盾搁我这儿了。上门取，不给配第二把。'],
-    neon: ['夜市收款喇叭', '到账，五毛。到账，五毛。刚才那群怪兽还挺讲究 AA。'],
-    iron: ['厂门口的门卫', '你的入厂单少盖一枚章。算了，地上那个脚印也算。'],
-    sewer: ['四号井盖群主', '昨晚敲了四下的朋友，麻烦再来一趟。我们把钥匙锁外头了。'],
-    tower: ['装宽带的小郑', '塔修好了。密码八个八，最后一个是大写的「捌」。'],
-    harbor: ['早班理货员', '一箱螃蟹少了两只。监控里那两只挥着钳子自己打的卡。'],
-    rail: ['末班车检票员', '机甲也算一位乘客，就是刷卡时请别连闸机一起带走。'],
-    kiln: ['窑口的梁师傅', '捎你一块烤红薯。口感偏硬的那块是耐火砖，别拿错。'],
-    observatory: ['天文台值夜生', '你把夜空擦出了一个洞。导师让我先投论文，暂时别补。'],
-    cinema: ['二号厅放映员', '大家坚持等到了字幕最后。彩蛋是保洁阿姨进来开灯。'],
-    market: ['卖鱼的桂姨', '那条鱼我给你抹了零头。它自己又游上秤，不计第二次。'],
-    parcel: ['快递小哥阿杰', '你扔的圆盘签收了三次又退回。系统问我是要运费还是尊严。'],
-    pump: ['泵站的范师傅', '青灯亮才放水。机甲在出水口洗澡那次，水表转得像个陀螺。'],
-    archive: ['借阅室管理员', '战斗记录已按「其他」归档。里面还有一份申请，要求给「其他」另开一柜。'],
-    village: ['守磨人', '磨盘又响了。送一袋新磨的面，多亏你守住了粮仓。'],
-    desert: ['驿站守井人', '土坯墙上添了几道弹痕，井水还够下一队人。路过记得带水。'],
-    gobi: ['砾原勘测队', '勘测站重新开机，最后一组读数终于传回来了。'],
-    coast: ['海湾救生员', '灯塔亮了。晚潮回航的人从外海就看得见。'],
-    seabed: ['海床巡检员', '耐压窗外又见到了鱼群。今晚值班总算能喝口热茶。'],
-    exp06a: ['林场锯工', '锯棚还站着。第一车木料明早就能发往溪桥。'],
-    exp06b: ['芦泽渡工', '水位降下来了，划过风泵以后记得向水村招手。'],
-    exp07a: ['峡谷巡线员', '红石拱下面重新挂牌了。岩脚补给棚留着灯。'],
-    exp07b: ['盐田值守人', '晒盐塔今天第一次抽上满槽卤水，我们会留下第一筐。'],
-    exp08a: ['冻湖驿长', '冰层的裂痕已标好。驿站里留着一壶松针茶。'],
-    exp08b: ['雪径救援班', '最后一面路标已立稳。雪停以后我们会重开山口。'],
-    exp09a: ['熔台观测员', '喷口周围仍旧很热，幸好记录仪和回程车均已保住。'],
-    exp09b: ['黑滩巡潮员', '退潮时可以看见拱门的倒影。等下次你路过，我带你去看。'],
-    exp10a: ['晒谷场值守人', '雨后谷子收得及时。寨楼今晚会亮一盏灯。'],
-    exp10b: ['高原检修队', '三台风机一齐并网。备用电池给下一队留好了。'],
-    exp11a: ['冰峡领港员', '破冰船上的老轮机重新响了，通往船坞的冰道也清净了。'],
-    exp11b: ['冰原气象站', '阵列刚刚收完一个完整的极夜信号。下一份天气抄报给你。'],
-    exp12a: ['茶山索道班', '下山的第一个茶筐安全到站。山下那壶是给你的。'],
-    exp12b: ['溶洞巡泵工', '探照灯里的水线降下两尺，泵房不用再连夜加班。'],
-    exp13a: ['温泉测量员', '硫泉边新长出一圈薄薄的矿盐。标本和原先的一起存了。'],
-    exp13b: ['柱崖救生员', '潮退以后，一小群鱼被留在石柱中间。我把它们送回海里了。'],
-    exp14a: ['红树护林员', '气根之间还看得见鱼苗。我们重新挂上了巡护屋的牌子。'],
-    exp14b: ['浮排值夜工', '外排把系缆补好了。从现在起到涨潮，灯会一直亮着。'],
-    exp15a: ['蕈样采集员', '昨晚整片菌盖都在淡淡发光。完好的采集屋录下了全过程。'],
-    exp15b: ['晶脉矿工', '晶脉没有坍塌。扶稳手电，可以在斜面找到一层蓝紫色。'],
-    exp16a: ['冰港引航员', '信标已重新校正，今晚第一艘载补给的冰船靠岸了。'],
-    exp16b: ['海沟科研员', '观测罩侧面的暗灯恢复了。摄像头第一次拍到双尾鳐的影子。'],
-    exp17a: ['发射台工程师', '燃料泵和撤离门均已复测完毕。下一次警报响起将是发射。'],
-    exp17b: ['深闸值班长', '闸下压力回到了绿色区，两侧控制舱重新通话。收到了吗？']
+    old: ['修锁铺孙师傅', '铁卫的大盾在我这儿，回来记得取。'],
+    neon: ['夜市摊主', '招牌接上电了，今晚照常开摊。'],
+    iron: ['厂门门卫', '厂门还能开。早班已经进去了。'],
+    sewer: ['四号泵房', '井盖扣回去了，听见敲门先别掀。'],
+    tower: ['装宽带的小郑', '塔修好了。上回的密码还能用。'],
+    harbor: ['早班理货员', '堆场腾出来了，第一船准点靠岸。'],
+    rail: ['车场检票员', '末班车照发，你的票还夹在窗上。'],
+    kiln: ['窑口梁师傅', '窑没熄。我把红薯搁在门口了。'],
+    observatory: ['天文台值夜生', '昨晚的观测记录救回来了。'],
+    cinema: ['二号厅放映员', '二号厅今晚补放，座位给你留着。'],
+    market: ['卖鱼的桂姨', '鱼还活着。回来拿，给你抹零。'],
+    parcel: ['快递员阿杰', '分拣线通了，滞留件今天能走。'],
+    pump: ['泵站范师傅', '水退了，三号闸还要再查一遍。'],
+    archive: ['借阅室管理员', '战斗记录收好了，想看来借。'],
+    village: ['守磨人', '磨盘重新转了，给你留袋新面。'],
+    desert: ['驿站守井人', '井水够用。下趟路过来灌满。'],
+    gobi: ['砾原勘测队', '最后一组读数传回去了。'],
+    coast: ['海湾救生员', '灯塔亮了，晚潮就能领船回来。'],
+    seabed: ['海床巡检员', '耐压窗撑住了，鱼群又回来了。'],
+    exp06a: ['林场锯工', '锯棚开工，明早发第一车木料。'],
+    exp06b: ['芦泽渡工', '水退到桥脚了，明早开渡。'],
+    exp07a: ['峡谷巡线员', '石拱没塌，补给棚还留着灯。'],
+    exp07b: ['盐田值守人', '晒盐塔抽满了一槽卤水。'],
+    exp08a: ['冻湖驿长', '冰缝都插了旗，绕着走。'],
+    exp08b: ['雪径救援班', '路标立回去了，雪停后开山口。'],
+    exp09a: ['熔台观测员', '记录仪和回程车都保住了。'],
+    exp09b: ['黑滩巡潮员', '退潮后能走到石门底下。'],
+    exp10a: ['晒谷场值守人', '雨来前收完了谷子。'],
+    exp10b: ['高原检修队', '三台风机都并上网了。'],
+    exp11a: ['冰峡领港员', '轮机点着了，冰道也清出来了。'],
+    exp11b: ['冰原气象站', '天线重新收到了极夜信号。'],
+    exp12a: ['茶山索道班', '头一筐茶安全到了山脚。'],
+    exp12b: ['溶洞巡泵工', '水位降了两尺，值夜的人能回家了。'],
+    exp13a: ['温泉测量员', '泉边的新盐样已送去化验。'],
+    exp13b: ['柱崖救生员', '退潮困住的鱼都放回去了。'],
+    exp14a: ['红树护林员', '巡护屋挂牌了，滩涂里还有鱼苗。'],
+    exp14b: ['浮排值夜工', '浮排缆绳接好了，夜里照常亮灯。'],
+    exp15a: ['蕈样采集员', '采集屋录到了昨夜的发光。'],
+    exp15b: ['晶脉矿工', '矿道没塌，蓝晶那面还能下井。'],
+    exp16a: ['冰港引航员', '信标校准了，第一船补给已经靠岸。'],
+    exp16b: ['海沟科研员', '观测罩录到了一条双尾鳐。'],
+    exp17a: ['发射台工程师', '燃料泵通过复测，可以排发射窗口。'],
+    exp17b: ['深闸值班长', '压力回到绿区，两边能通话了。']
   };
   MA.Game.prototype.receiveLetter = function () {
     var run = this.run, id = this.world.dcfg.id, local = MA.campaign.ledger(run);
@@ -18472,6 +18454,7 @@ window.addEventListener('error', function (e) {
     }
     if (this.state === 'play') {
       this.queueDutyProps(put);
+      this.queueProducer(put);
       this.queueChargeDebris(put);
     }
   };
@@ -18604,17 +18587,13 @@ window.addEventListener('error', function (e) {
   var G = MA.Game.prototype, MINT = 0x7fe4bc;
   MA.pilots = {
     magnet: { name: '齐师傅', role: '回收班', skill: '磁吊', cd: 15, color: 0xf1b963,
-      desc: '启动五秒磁吊，收拢附近零件。每拾一份获得三点临盾，一次最多十二点。',
-      quote: '都躲开，那颗螺母还有保修。' },
+      desc: '启动五秒磁吊，收拢附近零件。每拾一份获得三点临盾，一次最多十二点。' },
     runner: { name: '燕子', role: '跑街信使', skill: '折返签', cd: 14, color: 0x8ce1b3,
-      desc: '放下回程签。五秒内再按 R 回到签位，退十八点热量，落地短暂无敌。',
-      quote: '本人已离开，签收照稍后补拍。' },
+      desc: '放下回程签。五秒内再按 R 回到签位，退十八点热量，落地短暂无敌。' },
     clock: { name: '阿晷', role: '钟楼校时员', skill: '慢拍', cd: 18, color: 0x98ccf7,
-      desc: '身边展开四秒时圈。飞入圈内的直射敌弹只剩三成速度，圈外恢复。',
-      quote: '你看它像迟到，我看它刚好。' },
+      desc: '身边展开四秒时圈。飞入圈内的直射敌弹只剩三成速度，圈外恢复。' },
     survey: { name: '陆尺', role: '路面测绘员', skill: '复测', cd: 16, color: 0xd8b0e6,
-      desc: '标记准星附近的敌人，记录接下来受到的伤害。再按 R 或等四秒，在目标处结算震波。',
-      quote: '误差在两只怪以内，都算直线。' }
+      desc: '标记准星附近的敌人，记录接下来受到的伤害。再按 R 或等四秒，在目标处结算震波。' }
   };
   var orders = [
     { key: 'radio', name: '电台校频', hint: '在信标圈内停留', goal: 4, radius: 30 },
@@ -18634,14 +18613,14 @@ window.addEventListener('error', function (e) {
     });
   }
   // 从出生点向外找整段能通行的街面。第二个路签再从第一个起算，两站之间可直达。
-  function streetPoint(w, origin, direction, radius) {
+  function streetPoint(w, origin, direction, radius, accept) {
     var fallback;
     for (var len = 106; len >= 18; len -= 8) for (var i = 0; i < 12; i++) {
       var a = direction + i * Math.PI / 6, dx = Math.cos(a), dy = Math.sin(a);
       var x = origin.x + dx * len, y = origin.y + dy * len;
-      if (w.blocked(x, y, radius)) continue;
+      if (w.blocked(x, y, radius) || (accept && !accept(x,y))) continue;
       var visible = visibleOnStreet(w, x, y), ok = true;
-      if (fallback && !visible) continue;
+      if ((accept || fallback) && !visible) continue;
       for (var step = 0; step <= len; step += 4) {
         if (w.blocked(origin.x + dx * step, origin.y + dy * step, radius)) { ok = false; break; }
       }
@@ -18649,8 +18628,9 @@ window.addEventListener('error', function (e) {
       if (visible) return { x: x, y: y };
       fallback = { x:x, y:y };
     }
-    return fallback || { x: origin.x, y: origin.y };
+    return fallback || (accept ? null : { x: origin.x, y: origin.y });
   }
+  MA.findRoadsidePoint = streetPoint;
   function roadsideProp(w, site, radius) {
     var offset = Math.round(radius * 0.7);
     var edges = [[offset,0], [-offset,0], [0,offset], [0,-offset]];
@@ -19384,7 +19364,7 @@ window.addEventListener('error', function (e) {
         if (MA.districtViews && MA.districtViews.images[district.id]) this.drawDistrictPhoto(district.id, 116, 38, 248, 136);
         this.ctxt(district.name, VW >> 1, 186, C.hi, { outline: OUT });
         this.ctxt('正在进入战区' + '.'.repeat(1 + (this.t >> 4) % 3), VW >> 1, 208, C.dim);
-      } else if (st === 'play') this.hud();
+      } else if (st === 'play') { this.hud(); this.drawProducer(); }
       if (G.shop) this.shop();
       else if (st === 'reward') this.reward();
       else if (st === 'dead' || st === 'win') this.summary();
@@ -19676,7 +19656,7 @@ window.addEventListener('error', function (e) {
     this.rect(x + 9, y + 32, 247, 1, C.line);
     var lines = MA.text.wrap(rank ? note[1] : '击退本区首领，街坊会寄来一封信。', 238);
     lines.forEach(function (line, i) { self.txt(line, x + 13, y + 46 + 16 * i, rank ? C.text : C.dim); });
-    if (rank) this.txt('—— ' + note[0], x + 251, y + 116, C.cyan, { align: 'r' });
+    if (rank) this.txt(note[0], x + 251, y + 116, C.cyan, { align: 'r' });
     this.txt('本区零误拆并保住商铺，信纸会盖上街坊联署金印。', 22, 209, C.dim);
   };
   UI.prototype.medalCase = function () {
@@ -20292,12 +20272,122 @@ window.addEventListener('error', function (e) {
 })(window);
 
 
+// ======== producer.js ========
+/* Optional visits from the producer. Their work sites share the normal voxel scenery pass. */
+(function (MA, SS) {
+  'use strict';
+  var G=MA.Game.prototype, U=MA.UI.prototype;
+  var mint=0x8ee6d0, ink=0x2d3546;
+  MA.producerName='Src塑料';
+  var visits = {
+    old:        {angle:1.2, type:'bench', line:'这条街第一台铁卫，是我装的。'},
+    market:     {angle:2.1, type:'crate', line:'这把扳手是桂姨借的。'},
+    exp08a:     {angle:-.9, type:'sledge', line:'扳手冻在箱盖上，我敲了半天。'},
+    exp17b:     {angle:2.8, type:'probe', line:'密封圈换好了。听，水闸不咕噜了。'}
+  };
+  var models=Object.create(null);
+  function suit(type) {
+    var snow=type==='sledge', sea=type==='probe', coat=sea?0x6c8e9c:snow?0x8e809c:0x547d7b;
+    var trim=sea?0xb8ba90:snow?0xd3bbc5:0x9ca76d, hands=sea?0x536c77:0xe6b088;
+    var v=new SS.Vol(12,11,19);
+    v.box(2,3,0,4,8,3,ink).box(7,3,0,9,8,3,ink);
+    v.box(2,4,3,9,7,8,0x415363).box(2,3,7,9,8,13,coat);
+    v.box(1,2,8,3,5,12,coat).box(8,2,8,10,5,12,coat);
+    v.box(1,1,7,3,3,9,hands).box(8,1,7,10,3,9,hands);
+    v.box(4,3,12,7,4,13,trim).box(4,2,9,6,3,10,mint,1);
+    if(sea) {
+      v.ellipsoid(5.5,5,14.4,4.5,4,4.2,0x748fa2);
+      v.box(3,1,13,8,2,16,0x293c51).box(4,1,15,7,1,16,0xa1d7da,1);
+      v.box(3,8,7,8,10,13,0x475d6b);
+    } else {
+      v.box(3,3,13,8,7,16,0xe4ae8b).box(3,3,16,8,8,17,trim);
+      v.box(2,1,16,9,3,16,trim).box(3,3,17,8,7,18,snow?0xbda3bd:0x588884);
+      v.set(4,2,14,ink).set(7,2,14,ink);
+    }
+    return v;
+  }
+  function workstation(type) {
+    var v=new SS.Vol(16,12,12);
+    if(type==='bench') {
+      v.box(2,1,0,4,3,6,ink).box(12,8,0,14,10,6,ink);
+      v.box(0,0,6,15,11,7,0x947b58).box(2,3,8,6,7,10,0xc29f6d);
+      v.box(8,2,8,13,3,8,0xc9c5a2).box(12,2,8,14,5,9,0xb79564);
+      v.box(10,8,8,13,10,10,mint,1);
+    } else if(type==='crate') {
+      v.box(1,1,0,14,10,6,0x5f5146).box(1,1,6,14,10,7,0x96805e);
+      v.box(3,2,7,6,8,9,0x705e61).box(9,2,7,12,9,8,mint,1);
+      v.box(3,1,2,4,10,7,0x6d7c7b).box(10,1,2,11,10,7,0x7c8780);
+    } else if(type==='sledge') {
+      v.box(1,0,0,2,11,1,0x66818f).box(13,0,0,14,11,1,0x66818f);
+      v.box(2,1,2,13,10,7,0x687f9b).box(2,1,8,13,10,9,0xb3cbce);
+      v.box(5,1,9,10,2,10,0x574e52).box(11,3,10,13,5,11,mint,1);
+    } else {
+      v.cyl(7.5,6,0,1,6.8,5.2,ink).cyl(7.5,6,2,7,5.5,4.3,0x698a90);
+      v.box(4,2,7,10,8,9,0x90adab).box(5,1,6,9,2,8,mint,1);
+      v.box(8,7,8,9,8,11,0x63778b).set(8,7,11,0xe1c480,1);
+    }
+    return v;
+  }
+  G.enterProducer=function () {
+    this.producer=null;
+    var w=this.world, spec=visits[w.dcfg.id];
+    if (!spec || w.cfg.alley!==0) return;
+    var p=this.player, duty=this.duty;
+    var position=MA.findRoadsidePoint(w,p,spec.angle,this.player.r+1,function (x,y) {
+      if (Math.hypot(x-p.x,y-p.y)<42 || w.blocked(x+12,y+1,9)) return false;
+      return !(duty && duty.props && duty.props.some(function (q) { return Math.hypot(x-q.x,y-q.y)<32; }));
+    });
+    if (!position) return;
+    this.producer={x:position.x,y:position.y,spec:spec,near:false,talkUntil:0};
+  };
+  G.updateProducer=function () {
+    var visit=this.producer;
+    if (!visit) return;
+    var p=this.player, distance=Math.hypot(p.x-visit.x,p.y-visit.y);
+    var visible=!p.dead && distance<=55 && this.world.los(p.x,p.y,visit.x,visit.y);
+    visit.near=visible && distance<=35;
+    if (!visible) visit.talkUntil=0;
+    if (visit.near && this.input.interact) {
+      visit.talkUntil=this.time+4.6;
+      this.sfx('talk');
+    }
+  };
+  G.queueProducer=function (put) {
+    var visit=this.producer;
+    if (!visit) return;
+    var type=visit.spec.type;
+    var art=models[type] || (models[type]={figure:suit(type),bench:workstation(type)});
+    var p=this.player, talking=visit.talkUntil>this.time;
+    var yaw=talking?Math.atan2(p.x-visit.x,visit.y-p.y):-.16;
+    put('producer-desk',art.bench,visit.x+12,visit.y+1,0,.10);
+    put('producer',art.figure,visit.x,visit.y,0,yaw);
+  };
+  U.drawProducer=function () {
+    var game=this.G, visit=game.producer;
+    if (!visit || game.paused || game.player.dead) return;
+    var talking=visit.talkUntil>game.time;
+    if (!talking&&!visit.near) return;
+    var at={};
+    game.st.project(visit.x,visit.y,21,at);
+    var title=talking?MA.producerName:'[T] 搭话';
+    var width=talking?Math.max(this.tw(visit.spec.line),this.tw(title))+16:this.tw(title)+12;
+    var height=talking?34:17;
+    var x=SS.clamp(Math.round(at.x-width/2),4,MA.VW-width-4);
+    var y=SS.clamp(Math.round(at.y-height-7),61,MA.VH-height-32);
+    this.blend(x,y,width,height,0x131f2d,.92);
+    this.frame(x,y,width,height,0x598980);
+    this.txt(title,x+7,y+2,mint);
+    if(talking) this.txt(visit.spec.line,x+7,y+18,0xe2dcd0);
+  };
+})(window.MA,window.SS);
+
+
 // ======== title-scene.js ========
 /* The start screen uses the same volumetric lighting and depth buffer as combat. */
 (function (MA, SS) {
   'use strict';
   var W = MA.VW, H = MA.VH;
-  var creditName = 'Src塑料', creditKey = 't:credit';
+  var creditKey = 't:credit';
   var navy = 0x162332, steel = 0x465971, gold = 0xeab35d, cyan = 0x78daca;
   var glyphSize = 28, glyphScale = 3, letterDepth = 11;
   var strokes = [
@@ -20513,7 +20603,7 @@ window.addEventListener('error', function (e) {
       x=(W-consoleSprite.w)>>1; y=79;
       MA.gfx.drawSprite(ui.buf,W,H,consoleSprite,x,y,{outline:0x0a111a});
       ui.ctxt('制作人',240,97,0xa2c6cb);
-      ui.ctxt(creditName,240,117,0xffd28e,{px:22,outline:0x101b29});
+      ui.ctxt(MA.producerName,240,117,0xffd28e,{px:22,outline:0x101b29});
       titleButton(ui,'t:credit-back',193,172,94,21,'返回',false);
       return;
     }
@@ -20688,14 +20778,12 @@ window.MA.districtViews = {
     drawLargePortrait(this, id, 177, 43);
     this.rect(176, 127, 80, 2, spec.color);
     this.txt(spec.name, 261, 47, spec.color, { scale: 2 });
-    this.txt(spec.role + '  /  累计交单 ' + (m.dutyLog[id] || 0), 261, 76, C.dim);
-    MA.text.wrap(spec.quote, 184).forEach(function (line, i) { self.txt(line, 261, 96 + i * 14, C.text); });
-    this.rect(177, 134, 273, 1, C.line);
-    this.txt('R  ' + spec.skill, 178, 141, spec.color);
-    this.txt('冷却 ' + spec.cd + ' 秒', 449, 141, C.dim, { align: 'r' });
-    MA.text.wrap(spec.desc, 266).forEach(function (line, i) { self.txt(line, 178, 159 + i * 14, C.text); });
-    this.txt('完成街面绿标委托可刷新战技。本局前三单各减 1.5 秒冷却。', 22, 210, C.dim);
-    this.txt('当前出勤 · ' + MA.pilots[selected].name, 22, 234, MA.pilots[selected].color);
+    this.txt(spec.role + '  /  已交单 ' + (m.dutyLog[id] || 0), 261, 76, C.dim);
+    this.txt('[R] ' + spec.skill, 261, 102, spec.color);
+    this.txt(spec.cd + ' 秒冷却', 449, 102, C.dim, { align: 'r' });
+    this.rect(177, 138, 273, 1, C.line);
+    MA.text.wrap(spec.desc, 266).forEach(function (line, i) { self.txt(line, 177, 149 + i * 14, C.text); });
+    this.txt('交单刷新战技，前三单各减 1.5 秒冷却。', 22, 211, C.dim);
   };
   var districtPhotos = Object.create(null);
   U.drawDistrictPhoto = function (id, x, y, width, height) {
@@ -20730,7 +20818,7 @@ window.MA.districtViews = {
     this.rect(32, 64, 164, 1, C.line);
     this.txt(area ? '单区驰援' : '跨区巡航', 32, 76, C.text, { scale:2 });
     this.txt(area ? '本区三关 · 击败首领' : MA.DISTRICTS + ' 站 · ' + MA.DISTRICTS * MA.ALLEYS + ' 关', 32, 110, C.dim);
-    MA.text.wrap(area ? area.blurb : '每站击退首领后，可在空中选择下一站并联系商店。', 162).forEach(function (line, i) { self.txt(line, 32, 132 + 14 * i, C.text); });
+    if (area) this.txt(area.name, 32, 135, C.cyan);
     this.button('route:open', 32, 178, 164, 20, '查看地图');
     var x = 215, y = 36;
     this.rect(x, y, 243, 173, C.panelHi); this.frame(x, y, 243, 173, C.lineHi);
@@ -20754,8 +20842,7 @@ window.MA.districtViews = {
     } else {
       this.txt('从旧城巷出发', x + 10, y + 44, C.text, { scale: 2 });
       this.txt('击退首领后起飞，选择下一站。', x + 10, y + 85, C.text);
-      this.txt('带着整局的改装、遗物和街坊支援，', x + 10, y + 107, C.dim);
-      this.txt('从城区飞向边境和深渊。', x + 10, y + 125, C.dim);
+      this.txt('巡航途中可进入商店补给。', x + 10, y + 107, C.dim);
     }
     this.txt('出勤航线 · ' + (area ? area.name + ' 驰援' : '跨区巡航'), 22, 233, C.hi);
   };
@@ -21586,6 +21673,7 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
       else if (k === 'e') G.input.form = true;                       // 形态切换
       else if (k === 'q') G.input.drive = true;
       else if (k === 'r') G.input.pilotSkill = true;
+      else if (k === 't') G.input.interact = true;
     }
     // 移动状态统一用小写键名（方向键的 e.key 是 'ArrowRight'，查表时按 'arrowright' 找）
     keys[k.toLowerCase()] = true;
