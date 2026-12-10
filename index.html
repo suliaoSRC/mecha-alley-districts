@@ -1328,7 +1328,7 @@ window.addEventListener('error', function (e) {
     var ox = cam.cx - Math.round(txr), oy = cam.cy + Math.round(tyr * cam.sinE), dOff = -tyr * cam.cosE;
 
     // 1. 阴影：静态 + 动态
-    for (i = 0; i < S.length; i++) { var sp = S[i]; if (sp.visible && sp.sh) blitMask(st.sh, W, H, sp.sh, ox + sp.sh.x0, oy + sp.sh.y0); }
+    for (i = 0; i < S.length; i++) { var sp = S[i]; if (sp && sp.visible && sp.sh) blitMask(st.sh, W, H, sp.sh, ox + sp.sh.x0, oy + sp.sh.y0); }
     if (st.shadows) for (i = 0; i < nodes.length; i++) {
       n = nodes[i]; vol = n.vol;
       if (!n.visible || !vol || n.noShadow) continue;
@@ -1392,7 +1392,7 @@ window.addEventListener('error', function (e) {
       cut = CUT; cut.zb = M.zb; cut.x = _p.x; cut.y = _p.y - (o.cut.z || 0) * cam.cosE * 0.5; cut.r = o.cut.r || 30;
     }
     // 5. 静态精灵（jx：楼被打时左右抖 1 像素）
-    for (i = 0; i < S.length; i++) { sp = S[i]; if (sp.visible) blitSprite(st, sp, ox + sp.x0 + (sp.jx || 0), oy + sp.y0, dOff, cut); }
+    for (i = 0; i < S.length; i++) { sp = S[i]; if (sp && sp.visible) blitSprite(st, sp, ox + sp.x0 + (sp.jx || 0), oy + sp.y0, dOff, cut); }
     // 6. 动态节点
     for (i = 0; i < nodes.length; i++) {
       n = nodes[i]; vol = n.vol;
@@ -8466,10 +8466,10 @@ window.addEventListener('error', function (e) {
 
   var _h = { x: 0, y: 0, set: function (x, y) { this.x = x; this.y = y; return this; } };
   // 朝玩家走的方向（按寻路场；近处且没遮挡时直接冲）
-  function heading(G, k) {
-    var w = G.world, p = G.player, dx = p.x - k.x, dy = p.y - k.y, d = Math.hypot(dx, dy) || 1;
-    if (d < 64 && w.los(k.x, k.y, p.x, p.y)) return _h.set(dx / d, dy / d);
-    var cls = k.nav === 'big' ? w.dist.big : w.dist.small, gw = w.gw, gh = w.gh;
+  function heading(G, k, target, targetDistances) {
+    var w = G.world, p = target || G.player, dx = p.x - k.x, dy = p.y - k.y, d = Math.hypot(dx, dy) || 1;
+    if ((d < 64 || k.nav === 'fly' && target) && w.los(k.x, k.y, p.x, p.y)) return _h.set(dx / d, dy / d);
+    var cls = targetDistances || (k.nav === 'big' ? w.dist.big : w.dist.small), gw = w.gw, gh = w.gh;
     var cx = clamp(Math.floor(k.x / CELL), 0, gw - 1), cy = clamp(Math.floor(k.y / CELL), 0, gh - 1);
     var best = cls[cy * gw + cx], bx = 0, by = 0;
     for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) {
@@ -9988,6 +9988,7 @@ window.addEventListener('error', function (e) {
   }
   function resolve(G,k,mark) {
     var p = G.player, damage = k.def.dmg * G.hpScale;
+    if (mark.expeditionAttack && MA.expeditionBoss.resolve(G,k,mark)) return;
     if (mark.reserve) {
       if (k.expeditionCallUsed || G.kaiju.length >= 5) return;
       if (G.world.blocked(mark.x,mark.y,MA.kaiju[mark.reserve].r,0)) return;
@@ -10005,6 +10006,9 @@ window.addEventListener('error', function (e) {
         var letter = G.shots[G.shots.length - 1];
         (k.outbound || (k.outbound = [])).push({ shot:letter, left:mark.returnAfter });
       }
+      if (mark.expeditionHoming) {
+        k.paperGlider=G.shots[G.shots.length-1];k.paperGlider.guideTime=.78;
+      }
       G.sparks(mark.x,mark.y,8,4,mark.ink || EMBER);
       return;
     }
@@ -10018,7 +10022,7 @@ window.addEventListener('error', function (e) {
       return;
     }
     if (mark.rush) {
-      k.rolling = { x:k.x,y:k.y,ux:mark.ux,uy:mark.uy,distance:mark.len,time:0.78,hit:false };
+      k.rolling = { x:k.x,y:k.y,ux:mark.ux,uy:mark.uy,distance:mark.len,time:0.78,hit:false,expedition:mark.expeditionRush,crash:mark.expeditionCrash };
       G.sfx('charge'); return;
     }
     if (mark.lob) {
@@ -10079,6 +10083,11 @@ window.addEventListener('error', function (e) {
     if (run.time <= 0 || traveled >= run.distance-2) {
       k.rolling = null; k.vx = 0; k.vy = 0; k.pose.special = 0;
       k.vuln = 0.16; k.vulnT = 0.85;
+      if (run.expedition && run.crash) {
+        k.streetPlan = null; k.expRecovery = 1.52; k.atkCd = .32;
+        MA.expeditionBoss.exposed(k,.49,1.87);
+        G.dust(k.x,k.y,11); G.sfx('wallhit');
+      }
     }
   }
   var range = { cone:158, roller:120, steamer:180, speaker:93, clinic:144, stamp:163,
@@ -10115,6 +10124,7 @@ window.addEventListener('error', function (e) {
       k.pose.special = k.pose.attack = 0; AI.drive(G,k,0,0,0,dt); return;
     }
     if (k.rolling) { driveRoll(G,k,dt); return; }
+    if (k.def.expeditionBoss !== undefined && MA.expeditionBoss.update(G,k,dt)) return;
     if (k.streetPlan) {
       var plan = k.streetPlan, move = plan.steps[plan.index];
       if (move.follow) { move.marks = move.follow(G,k); move.follow = null; }
@@ -10127,6 +10137,9 @@ window.addEventListener('error', function (e) {
         if (!move.marks[0].lob && !move.marks[0].rush) G.sfx(move.marks[0].shape === 'line' ? 'zap' : 'field');
         if (++plan.index >= plan.steps.length) {
           k.streetPlan = null; k.pose.attack = k.pose.special = 0; k.atkCd = k.def.cd * (k.phase ? 0.90 : 1);
+          if (k.def.expeditionBoss!==undefined && MA.expeditionBoss.profiles[k.def.expeditionBoss][0]==='duel') {
+            MA.expeditionBoss.exposed(k,.27,.91);
+          }
         } else { plan.left = plan.steps[plan.index].wind; plan.paint = 0; }
       } else if (plan.paint <= 0) {
         for (var j = 0; j < move.marks.length; j++) warn(G,k,move.marks[j],plan.left < 0.25);
@@ -10134,16 +10147,22 @@ window.addEventListener('error', function (e) {
       }
       return;
     }
-    if (k.boss && !k.phase && k.hp <= k.maxHp/2) {
+    var shiftPoint = k.def.expeditionBoss===undefined ? .5 : .58;
+    if (k.boss && !k.phase && k.hp <= k.maxHp*shiftPoint) {
       k.phase = 1; k.atkCd = Math.max(1.0,k.atkCd); G.sfx('windup');
       var shift = { switchyard:'加开临客', kiln:'二次回炉', orrery:'加入经纬线' };
-      G.setBanner(k.def.name + ' · ' + (k.def.phaseName || shift[id]),1.5);
+      G.setBanner(k.def.phaseName || shift[id],1.35);
     }
     k.atkCd -= dt;
     var needsSight = k.def.needsSight || id === 'cone' || id === 'roller' || id === 'kite' || id === 'switchyard' || id === 'clinic';
     var clearShot = !needsSight || G.world.los(k.x,k.y,p.x,p.y);
     if (d < range[id] + 12 && k.atkCd <= 0 && clearShot) {
       var steps = attack(G,k);
+      if(k.def.expeditionBoss!==undefined) {
+        var tempo=G.run.diff.id===0?1.16:G.run.diff.id===2?.88:1;
+        var phaseRate=k.phase?.94:1;
+        steps.forEach(function(step){step.wind=Math.max(.52,step.wind*tempo*phaseRate);});
+      }
       k.streetPlan = { steps:steps,index:0,left:steps[0].wind,paint:0 };
       if (k.boss || id === 'roller') G.sfx('windup');
       return;
@@ -10176,11 +10195,11 @@ window.addEventListener('error', function (e) {
   var ranged = { cone:1, spitter:1, turret:1, kite:1, stamp:1, steamer:1, clinic:1, jelly:1 };
   function formation(G, area, di, street, wave) {
     var costs = [7,11,16,21,26,31], base = costs[Math.min(di, costs.length-1)];
-    if (area.expedition) base = 34 + Math.round((di - 6) * 1.18);
-    var budget = Math.round((base + 2*street) * G.run.diff.budget * (area.expedition ? [0.70,0.93,1.17] : [0.8,1,1.2])[wave]);
-    var cap = area.expedition ? 10 + wave * 2 + (di >= 12 ? 1 : 0) : Math.min(14,5 + di + wave), count = 0, special = 0, shooters = 0, stationary = 0;
+    if (area.expedition) base = 34 + Math.round((di - 6) * 1.28);
+    var budget = Math.round((base + 2*street) * G.run.diff.budget * (area.expedition ? [0.73,0.89,1.10] : [0.8,1,1.2])[wave]);
+    var cap = area.expedition ? 10 + wave * 2 + (di >= 14 ? 1 : 0) : Math.min(14,5 + di + wave), count = 0, special = 0, shooters = 0, stationary = 0;
     var specialLimit = area.expedition && di >= 13 ? 3 : di > 2 ? 2 : 1;
-    var shooterLimit = di > 2 ? 3 : 2;
+    var shooterLimit = area.expedition && di>=12 ? 4 : di > 2 ? 3 : 2;
     var group = [], byId = Object.create(null);
     function add(id) {
       var entry = byId[id]; if (!entry) { entry = [id,0]; byId[id] = entry; group.push(entry); }
@@ -10217,6 +10236,7 @@ window.addEventListener('error', function (e) {
       if (def.shooter) ranged[def.id] = 1;
     },
     formations: districts,
+    touches:touches, resolve:resolve,
     marks: { circle:circle, stripe:stripe, parallel:parallel, stage:stage, cross:cross },
     makeWaves: function (G,i) {
       var di = Math.floor(i/MA.ALLEYS), street = i%MA.ALLEYS, boss = street === MA.ALLEYS-1;
@@ -11602,10 +11622,12 @@ window.addEventListener('error', function (e) {
     return null;
   }
   var stockRange=[96,46,140,56,147,132,144,140,119,151,121,134,140,130,125,96,145,146,134,119,131,152,141,135];
+  var bossScale=[1.63,1.45,1.83,1.68,1.78,1.53,1.77,1.67,1.74,1.67,1.91,1.61,
+    1.71,1.83,1.80,1.58,1.88,1.67,1.86,1.85,1.91,1.77,2.06,1.96];
   function geometry(row,index,boss) {
     var main=row[5], glow=row[6], top=row[8];
-    var scale=boss?1.52:.82;
-    var fScale=boss?1.52:1;
+    var scale=boss?bossScale[index]:.82;
+    var fScale=boss?scale:1;
     var drive=melee[index] ? -8 : -1;
     if(index===1||index===5)drive=-7;
     return {
@@ -11659,13 +11681,13 @@ window.addEventListener('error', function (e) {
     };
     var ranges=stockRange[index];
     var model=geometry(row,index,boss);
-    var def={id:id,boss:boss,name:row[boss?1:0],desc:row[boss?3:2],
+    var def={id:id,boss:boss,expeditionBoss:boss?index:undefined,name:row[boss?1:0],desc:row[boss?3:2],
       hp:boss?2390+pace*124+index%2*105:72+pace*2+index%4*5,
-      r:boss?(close?19:23)+(index%3):9+index%3,
-      h:boss?47+(index%4)*2:25+(index%5),z:flight?(boss?24:16):0,
+      r:boss?(close?19:22)+Math.round((bossScale[index]-1.42)*9):9+index%3,
+      h:boss?Math.round(33*bossScale[index]):25+(index%5),z:flight?(boss?24:16):0,
       speed:boss?(close?54:44)+index%4:46+index%5*3,
       dmg:boss?19+Math.floor(pace/3)+index%2:11+Math.floor(pace/5)+index%3,
-      cd:boss?2.35-Math.min(.42,pace*.036):3.32+(index%5)*.15,
+      cd:boss?1.82-Math.min(.60,pace*.052):3.32+(index%5)*.15,
       range:boss?(close?Math.max(79,ranges+11):Math.max(119,ranges+16)):ranges,
       nav:flight?'fly':'small',needsSight:true,lockFacing:true,
       colors:[row[5],row[6],INK,BONE],motion:motion,phaseName:row[4],
@@ -11676,7 +11698,8 @@ window.addEventListener('error', function (e) {
       plan:function(G,k,a,n,phase){
         reticle(k,a);
         var extra=boss&&n%3===2?(row[7]+6+index%5)%patterns.length:row[7];
-        var steps=patterns[extra](G,k,a,n,boss,phase);
+        var steps=boss && (n%2===0 || phase && n%4===3) ? MA.expeditionBoss.signature(G,k,a,n) :
+          patterns[extra](G,k,a,n,boss,phase);
         if(phase&&reinforcements[index]&&!k.expeditionCallUsed) {
           var muster=rally(G,k,a,foeId(leg,side));
           if(muster)steps.push(muster);
@@ -12276,9 +12299,9 @@ window.addEventListener('error', function (e) {
     return this.solid[cy * this.gw + cx];
   };
   // 二叉堆 Dijkstra：cls 0 = 小型（楼不可穿），1 = 大型（楼可穿，代价高）
-  World.prototype.nav = function (cls) {
-    var gw = this.gw, gh = this.gh, s = this.solid, dist = cls === 0 ? this.dist.small : this.dist.big, INF = 1e9;
-    var hd = this.heapD, hi = this.heapI, p = this.G.player, n = 0, i, x, y;
+  World.prototype.nav = function (cls, target, targetDistances) {
+    var gw = this.gw, gh = this.gh, s = this.solid, dist = targetDistances || (cls === 0 ? this.dist.small : this.dist.big), INF = 1e9;
+    var hd = this.heapD, hi = this.heapI, p = target || this.G.player, n = 0, i, x, y;
     dist.fill(INF);
     var sx = clamp(Math.floor(p.x / CELL), 0, gw - 1), sy = clamp(Math.floor(p.y / CELL), 0, gh - 1);
     dist[sy * gw + sx] = 0;
@@ -14246,6 +14269,7 @@ window.addEventListener('error', function (e) {
     if (MA.campaign.ledger(run).friendly >= 3) w.shutterShops();
     this.enterDispatch();
     this.enterProducer();
+    this.enterExpedition();
     this.banner = null;
     if (boss && !run.reliefId && i < MA.DISTRICTS * MA.ALLEYS - 1) this.nextWorld = this.makeWorld(i + 1, true);
   };
@@ -14372,13 +14396,15 @@ window.addEventListener('error', function (e) {
       if (q[i].t > 0 || wv.spawnGap > 0) continue;
       if (alive >= 20 && q[i].kind !== 'boss') continue;            // 同屏上限：帧预算不够再多了
       it = q[i]; q.splice(i, 1);
-      if (it.kind === 'boss') k = this.spawnBoss(); else k = this.spawnKaiju(it.kind, undefined, undefined, !wv.boss);
-      if (k && wv.elite && this.rnd() < 0.07) this.makeElite(k);
+      if (it.kind === 'boss') k = this.spawnBoss(); else k = this.spawnKaiju(it.kind, undefined, undefined, !wv.boss, it.flank);
+      if (k && wv.elite && !it.carrier && this.rnd() < (wv.mission ? 0.095 : 0.07)) this.makeElite(k);
+      if (wv.mission) this.markExpeditionEnemy(k,it);
       wv.spawnGap = 0.1; // If the population cap held several reinforcements, spread their model builds across frames.
       alive++;
     }
-    if (q.length) return;
     alive = this.kaiju.length + this.tele.length;
+    if (wv.mission) { this.updateExpeditionWave(dt,alive); return; }
+    if (q.length) return;
     if (wv.idx < wv.list.length - 1) {
       if (wv.idx < 0 || alive <= 1 || (wv.since > 16 && alive <= 3)) {
         wv.idx++; wv.since = 0; wv.deployed = 0; this.enqueueWave(wv.list[wv.idx]);
@@ -14404,11 +14430,11 @@ window.addEventListener('error', function (e) {
     k.elite = true; k.hp *= 2.5; k.maxHp *= 2.5; k.sx0 = 1.22;
     this.sfx('elite');
   };
-  Game.prototype.spawnKaiju = function (kind, x, y, useRoads) {
+  Game.prototype.spawnKaiju = function (kind, x, y, useRoads, flank) {
     var def = MA.kaiju[kind], w = this.world, m, k;
     if (!def || this.kaiju.length >= 26) return null;
     if (x === undefined) {
-      m = this.pickHole(110, 460, useRoads) || this.pickHole(60, 2000, useRoads);
+      m = this.pickHole(110, 460, useRoads, flank) || this.pickHole(60, 2000, useRoads, flank);
       if (!m && w.manholes.length) {
         var p = this.player;
         m = w.manholes.reduce(function (a, b) {
@@ -14426,12 +14452,17 @@ window.addEventListener('error', function (e) {
     this.sfx('spawn');
     return k;
   };
-  Game.prototype.pickHole = function (minD, maxD, useRoads) {
+  Game.prototype.pickHole = function (minD, maxD, useRoads, flank) {
     var ms = this.world.manholes, p = this.player, best = null, bs = -Infinity, i;
     for (i = 0; i < ms.length; i++) {
       var m = ms[i], d = Math.hypot(m.x - p.x, m.y - p.y);
       if (m.busy > this.time || d < minD || d > maxD) continue;
       var s = this.rnd() + (useRoads ? MA.holeBias(this.world, this.wave, p, m) : 0);
+      if (flank !== undefined) {
+        var from = this.wave.mission.position || this.world.playerStart;
+        var approach = Math.atan2(m.y - from.y, m.x - from.x);
+        s += Math.cos(approach-flank) * 3.1;
+      }
       if (s > bs) { bs = s; best = m; }
     }
     return best;
@@ -15013,6 +15044,7 @@ window.addEventListener('error', function (e) {
     var weakness = k.vulnT > 0 ? k.vuln : 0;
     if (k.streetMarkedUntil > this.time) weakness = Math.max(weakness, k.boss ? 0.1 : 0.22);
     dmg *= 1 + weakness;
+    if (k.def.expeditionBoss !== undefined) dmg *= MA.expeditionBoss.damageScale(this,k,o);
     if (k.slowT > 0 && p.tagCryoVuln) dmg *= 1.3;
     // 正面盾：只有来自正面的伤害先扣盾
     if (k.shield > 0 && !o.dot) {
@@ -15054,6 +15086,13 @@ window.addEventListener('error', function (e) {
   Game.prototype.killKaiju = function (k) {
     if (k.dead) return;
     k.dead = true;
+    if (k.expPartOf) { this.destroyExpeditionPart(k); return; }
+    if (k.def.expeditionBoss !== undefined) this.cleanupExpeditionBoss(k);
+    if (k.expCarrier && this.wave.mission) {
+      this.wave.mission.stopped++;
+      this.run.scrap+=8;
+      this.texts.push({x:k.x,y:k.y,z:k.z+k.def.h+4,v:'呼援中断 +8',life:1.2,max:1.2,col:0xffce83});
+    }
     var p = this.player, def = k.def, i, c = def.colors, n = Math.min(90, 14 + k.r * 3), sc, a2, s, t, j, u;
     for (i = 0; i < n; i++) {
       var a = this.vrnd() * TAU, sp = 20 + this.vrnd() * 70;
@@ -15321,7 +15360,9 @@ window.addEventListener('error', function (e) {
         if (k.burnT <= 0) k.burnDps = 0;
         if (k.dead) continue;
       }
-      if (!this.beaconsAlive || !this.followBeacon(k,dt)) MA.AI[k.def.ai](this, k, dt);
+      if (k.expCarrier) this.expeditionCarrier(k);
+      if (!k.expPartOf && !this.expeditionSiege(k,dt) &&
+          (!this.beaconsAlive || k.def.expeditionBoss !== undefined || !this.followBeacon(k,dt))) MA.AI[k.def.ai](this, k, dt);
       if (k.dead) continue;
       // 击退撞墙：被击退的怪兽撞上楼，额外受伤，楼也掉血
       sp = k.kx * k.kx + k.ky * k.ky;
@@ -16005,6 +16046,7 @@ window.addEventListener('error', function (e) {
     this.drawDistrictWeather(st);
     this.drawDistrictDevice(st, pr);
     this.drawDispatch(st);
+    this.drawExpedition(st);
     if (this.world.station) this.drawStation(st, pr);
     for (i = 0; i < this.tele.length; i++) {
       t = this.tele[i]; u = 1 - t.t / t.max;
@@ -18455,6 +18497,7 @@ window.addEventListener('error', function (e) {
     if (this.state === 'play') {
       this.queueDutyProps(put);
       this.queueProducer(put);
+      this.queueExpeditionProps(put);
       this.queueChargeDebris(put);
     }
   };
@@ -19868,7 +19911,8 @@ window.addEventListener('error', function (e) {
     if (waveActive && !boss) {
       var left = 0, lastWave = G.wave.queue.length === 0 && G.wave.idx >= G.wave.list.length - 1;
       for (i = 0; i < G.kaiju.length; i++) if (!G.kaiju[i].dead && !G.kaiju[i].hidden) left++;
-      if (lastWave && left <= 4) this.ctxt('第 ' + (G.wave.idx + 1) + ' / ' + G.wave.list.length + ' 波 · 剩 ' + left, 240, 28, P.amber, { outline: OUT });
+      if (G.wave.mission) this.drawExpeditionHUD(G.wave.mission);
+      else if (lastWave && left <= 4) this.ctxt('第 ' + (G.wave.idx + 1) + ' / ' + G.wave.list.length + ' 波 · 剩 ' + left, 240, 28, P.amber, { outline: OUT });
       else this.ctxt('第 ' + (G.wave.idx + 1) + ' / ' + G.wave.list.length + ' 波', 240, 28, C.dim, { outline: OUT });
       // 最后一波剩得不多时：画面外的怪兽在屏幕边缘用箭头指出来（不动的怪不提示很难找）
       if (lastWave && left > 0 && G.st && (left <= 4 || G.wave.since >= 12)) {
@@ -19900,6 +19944,17 @@ window.addEventListener('error', function (e) {
       this.ctxt(boss.def.name, 240, 28, P.redL, { outline: OUT });
       this.rect(170, 43, 140, 8, OUT); this.rect(171, 44, 138, 6, 0x3a1620);
       this.rect(171, 44, Math.round(138 * bf), 6, P.red); this.rect(171, 44, Math.round(138 * bf), 2, 0xf08a8a);
+    }
+    if(boss && boss.def.expeditionBoss!==undefined) {
+      var tactic=MA.expeditionBoss.profiles[boss.def.expeditionBoss][0];
+      var status=boss.expPartCount?'先拆供能部件 · 剩 '+boss.expPartCount :
+        boss.vulnT>0?'弱点开放':boss.expMove && boss.expMove.kind==='dive'?'即将破地':
+        tactic==='duel' && (!boss.streetPlan || boss.pose.attack<=.73)?'正面架刀':'';
+      if(status) {
+        var length=this.tw(status)+12;
+        this.blend(240-(length>>1),53,length,15,C.bg,.80);
+        this.ctxt(status,240,54,boss.vulnT>0?C.gold:C.cyan,{outline:OUT});
+      }
     }
     this.banner();
     if (run.guard && G.phase !== 'dying') {
@@ -20379,6 +20434,560 @@ window.addEventListener('error', function (e) {
     this.txt(title,x+7,y+2,mint);
     if(talking) this.txt(visit.spec.line,x+7,y+18,0xe2dcd0);
   };
+})(window.MA,window.SS);
+
+
+// ======== expedition-battles.js ========
+/* Expedition streets use timed deployments and local objectives. */
+(function (MA,SS) {
+  'use strict';
+  var G=MA.Game.prototype, U=MA.UI.prototype, AI=MA.AI;
+  var cyan=0x8be0d8, gold=0xffc778, red=0xf58970;
+  var layouts=[
+    ['crossfire','signal'],['relays','intercept'],['intercept','defense'],['crossfire','escort'],
+    ['signal','escort'],['defense','relays'],['defense','crossfire'],['escort','intercept'],
+    ['escort','signal'],['relays','crossfire'],['signal','defense'],['intercept','escort'],
+    ['escort','relays'],['defense','signal'],['relays','defense'],['crossfire','intercept'],
+    ['defense','intercept'],['signal','escort'],['intercept','crossfire'],['escort','relays'],
+    ['relays','signal'],['escort','defense'],['defense','relays'],['crossfire','intercept']
+  ];
+  var titles={crossfire:'两翼夹击',signal:'守住信标',relays:'恢复双中继',escort:'护送检修车',intercept:'截击呼援兽',defense:'保卫电容站'};
+
+  function distance(a,b) { return Math.hypot(a.x-b.x,a.y-b.y); }
+  function roadside(g, angle, origin, radius, avoid) {
+    var w=g.world, p=g.player;
+    return MA.findRoadsidePoint(w,origin,angle,radius,function(x,y) {
+      return (!avoid || Math.hypot(x-avoid.x,y-avoid.y)>73) &&
+        Math.hypot(x-p.x,y-p.y)>52 &&
+        !(g.duty && g.duty.props && g.duty.props.some(function(prop){return Math.hypot(x-prop.x,y-prop.y)<31;}));
+    });
+  }
+  function missionId(d,alley) {
+    var exp=d.expedition;
+    return layouts[(exp.leg-6)*2+(exp.side==='b'?1:0)][alley];
+  }
+  G.enterExpedition=function () {
+    var w=this.world,d=w.dcfg;
+    if (!d.expedition || this.wave.boss) return;
+    var key=missionId(d,w.cfg.alley), p=this.player, leg=d.expedition.leg;
+    var angle=SS.hash3(w.cfg.seed,w.cfg.alley,1640)*SS.TAU;
+    var m={key:key,angle:angle,age:0,packets:[],position:null,progress:0,target:0,complete:false,
+      local:d.id,stake:18+leg*3};
+    var plan=this.wave.list;
+    if (key==='crossfire') {
+      m.complete=true;
+      m.packets=[0,5.4,11.8];
+    } else if (key==='intercept') {
+      m.complete=true; m.carriers=0; m.stopped=0; m.packets=[0,7.4,15];
+    } else if (key==='escort') {
+      var end=roadside(this,angle,p,p.r+2);
+      if (end) {
+        var bend=roadside(this,angle+1.42,end,p.r+2,p) || roadside(this,angle-1.42,end,p.r+2,p);
+        m.position={x:p.x,y:p.y}; m.path=bend?[end,bend]:[end]; m.segment=0;
+        m.end=bend||end; m.target=distance(p,end)+(bend?distance(end,bend):0);
+        m.yaw=Math.atan2(end.x-p.x,p.y-end.y);
+        m.packets=[0,6.2,12.6];
+      }
+    } else {
+      var first=roadside(this,angle,p,p.r+2);
+      if (first) {
+        m.position=first; m.packets=[0,7.1,14.4];
+        if (key==='defense') {
+          m.target=leg>=13 ? 22 : 19; m.integrity=100;
+          m.distances=new Float32Array(w.gw*w.gh);
+          w.nav(0,m.position,m.distances);
+        }
+        else if (key==='signal') m.target=leg>=13 ? 11 : 9;
+        else {
+          var second=roadside(this,angle+2.5,p,p.r+2,first);
+          if (second) { m.points=[first,second]; m.target=leg>=13?4.3:3.6; }
+        }
+      }
+    }
+    // Some random layouts have no straight approach wide enough for the vehicle.
+    if (!m.packets.length || key==='relays'&&!m.points) {
+      m.key='crossfire';m.position=null;m.complete=true;m.packets=[0,5.4,11.8];
+    }
+    var tempo=(1-(leg-6)*.017)*(this.run.diff.id===2?.87:this.run.diff.id===0?1.24:1);
+    m.packets=m.packets.map(function (t,i) {
+      return t*tempo+(i ? .6*SS.hash3(w.cfg.seed,i,135) : 0);
+    });
+    if (leg>=13 && (m.key==='crossfire'||m.key==='defense')) {
+      var escorts=MA.encounters.formations[d.id].escort;
+      var support=escorts[Math.floor(SS.hash3(w.cfg.seed,leg,656)*escorts.length)];
+      plan.push([[d.id,2],[support,leg>=16?4:3]]);
+      m.packets.push(m.packets[2]+(leg>=16?4.1:5.4)*tempo);
+    }
+    this.wave.mission=m;
+  };
+
+  function complete(g,m) {
+    m.complete=true;
+    var pos=m.position;
+    g.sfx('buff');
+    g.rings.push({x:pos.x,y:pos.y,r0:4,r1:38,t:.4,max:.4,color:cyan});
+    g.run.scrap+=m.stake;
+    g.texts.push({x:pos.x,y:pos.y,z:28,v:'任务完成 +' + m.stake,life:1.5,max:1.5,col:cyan});
+  }
+  function hostile(g,pos,r,raidersOnly) {
+    return g.kaiju.some(function(k) {
+      return (!raidersOnly || k.expRaider) && g.hittable(k) && distance(k,pos)<r;
+    });
+  }
+  function activeObjective(g,m,dt) {
+    var p=g.player, pos=m.position, nearby=distance(p,pos) <= (m.key==='escort'?58:44);
+    if(m.key==='defense') {
+      m.progress+=dt;
+      if (g.world.navDirty) m.pathsDirty=true;
+      if (m.pathsDirty && g.time>(m.nextPathUpdate||0)) {
+        g.world.nav(0,m.position,m.distances);
+        m.nextPathUpdate=g.time+.40;
+        m.pathsDirty=false;
+      }
+      if(m.integrity<=0) { m.failed=m.complete=true; g.sfx('collapse'); return; }
+      if(m.progress>=m.target) complete(g,m);
+      return;
+    }
+    if (!nearby) return;
+    if(m.key==='escort') {
+      m.contested=hostile(g,pos,44,false);
+      if(m.contested) return;
+      var stop=m.path[m.segment], left=distance(pos,stop);
+      var step=Math.min(left,23*dt), a=Math.atan2(stop.x-pos.x,pos.y-stop.y);
+      if (left>0) m.yaw=a;
+      pos.x+=Math.sin(a)*step; pos.y-=Math.cos(a)*step;
+      m.progress+=step;
+      if (left-step<.0001 && m.segment<m.path.length-1) m.segment++;
+    } else {
+      m.contested=hostile(g,pos,42,false);
+      m.progress+=dt*(m.contested?.38:1);
+    }
+    if(m.progress+1e-6<m.target) return;
+    if(m.points && m.position===m.points[0]) {
+      m.position=m.points[1]; m.progress=0; g.sfx('buff');
+    } else complete(g,m);
+  }
+
+  G.updateExpeditionWave=function (dt,alive) {
+    var wave=this.wave,m=wave.mission;
+    m.age+=dt;
+    if (!m.complete && m.position) activeObjective(this,m,dt);
+    if (wave.idx+1 < wave.list.length) {
+      // Overlap independent deployments, with a hard limit on live casters.
+      var next=wave.idx+1;
+      var atCheckpoint=next===1 && (m.path && m.progress>m.target*.34 || m.points && m.position===m.points[1]);
+      if (!wave.queue.length && (atCheckpoint || m.age>=m.packets[next] || alive===0 && wave.since>2.6) && alive<=13) {
+        wave.idx=next; wave.since=0; wave.deployed=0;
+        this.enqueueWave(wave.list[next]);
+        var flank=m.angle+(next%2?Math.PI:0) + (next>=2?.7:0);
+        for(var j=0;j<wave.queue.length;j++) {
+          var q=wave.queue[j];
+          q.flank=m.key==='crossfire' ? flank : flank+(j%2===0?.75:-.75);
+          if (m.key==='defense') q.raider=(j%3===0);
+        }
+        if (m.key==='intercept' && next<2 && wave.queue.length) wave.queue[0].carrier=true;
+      }
+    } else if (!wave.queue.length && alive===0 && m.complete) {
+      wave.done=true;
+    }
+  };
+
+  G.markExpeditionEnemy=function (enemy,packet) {
+    var m=this.wave.mission;
+    if (!m || !enemy) return;
+    if (packet.carrier) {
+      enemy.expCarrier=(this.time+12.5-(this.world.dcfg.expedition.leg-6)*.27);
+      m.carriers++;
+    }
+    if(packet.raider) enemy.expRaider=true;
+  };
+
+  G.expeditionCarrier=function (enemy) {
+    var m=this.wave.mission, now=this.time;
+    if (!m || !enemy.expCarrier || enemy.expCarrier>now) return;
+    enemy.expCarrier=0;
+    var escort=MA.encounters.formations[m.local].escort.filter(function(id){return id!==enemy.def.id;});
+    var limit=this.world.dcfg.expedition.leg>=13?3:2;
+    for (var i=0;i<limit;i++) this.wave.queue.push({kind:escort[i%escort.length],t:.85+i*.68,flank:m.angle+Math.PI/2});
+    this.sfx('summon');
+    this.rings.push({x:enemy.x,y:enemy.y,r0:8,r1:42,t:.42,max:.42,color:gold});
+  };
+
+  G.expeditionSiege=function (k,dt) {
+    var m=this.wave.mission,p=this.player;
+    if (!k.expRaider || !m || m.complete || k.stunT>0 || distance(p,k)<46) return false;
+    var pos=m.position,d=distance(k,pos);
+    if (d<k.r+26 && this.world.los(k.x,k.y,pos.x,pos.y)) {
+      k.pose.attack=Math.min(1,(k.expStrike||0)/.66);
+      AI.drive(this,k,0,0,0,dt);
+      k.expStrike=(k.expStrike||0)+dt;
+      if(k.expStrike>=.66) {
+        k.expStrike=-.64;
+        m.integrity=Math.max(0,m.integrity-(7+this.world.dcfg.expedition.leg*.5)*this.run.diff.dmg);
+        this.sparks(pos.x,pos.y,13,8,gold);
+        this.sfx('wallhit');
+      }
+      return true;
+    }
+    var heading=AI.heading(this,k,pos,m.distances);
+    AI.drive(this,k,heading.x,heading.y,k.def.speed*k.slow*1.12,dt);
+    return true;
+  };
+
+  var props=Object.create(null);
+  function volume(key,lit) {
+    var id=key+(lit?':on':':off'), v=props[id];
+    if (v) return v;
+    var shell=0x516276, metal=0x243545, light=lit?cyan:0x546270;
+    if(key==='escort') {
+      v=new SS.Vol(21,28,14);
+      v.box(1,2,0,4,24,5,metal).box(16,2,0,19,24,5,metal);
+      v.box(2,0,4,18,26,8,shell).box(4,2,8,16,13,12,0xa8a277);
+      v.box(7,1,10,13,2,12,light,+lit).box(6,16,9,14,25,11,0xb69f6c);
+    } else {
+      v=new SS.Vol(19,18,24);
+      v.box(0,0,0,18,17,3,metal).box(2,2,4,16,15,key==='defense'?20:12,shell);
+      v.box(4,1,8,14,2,11,light,+lit).box(5,4,13,13,12,16,0x9ea98b);
+      if(key!=='defense') v.box(9,6,16,11,8,22,metal).box(6,4,21,14,10,23,light,+lit);
+      else v.box(4,1,17,15,4,20,light,+lit);
+    }
+    return props[id]=v;
+  }
+  G.queueExpeditionProps=function (put) {
+    var m=this.wave && this.wave.mission;
+    if(!m || !m.position) return;
+    put('expedition-objective',volume(m.key,!m.failed),m.position.x,m.position.y,0,m.yaw||0);
+    if(m.points) {
+      var idle=m.position===m.points[0]?m.points[1]:m.points[0];
+      put('expedition-other-relay',volume('signal',false),idle.x,idle.y,0,0);
+    }
+  };
+  G.drawExpedition=function (st) {
+    var m=this.wave && this.wave.mission;
+    if (!m) return;
+    if(m.position && !m.complete) {
+      this.ring(st,m.position.x,m.position.y,m.key==='escort'?57:m.key==='defense'?32:43,m.contested?gold:cyan);
+      if(m.path) {
+        for (var p=m.segment;p<m.path.length;p++) this.ring(st,m.path[p].x,m.path[p].y,p===m.segment?14:8,cyan);
+      }
+    }
+    if(m.key==='intercept' || m.key==='defense') {
+      for(var i=0;i<this.kaiju.length;i++) {
+        var k=this.kaiju[i];
+        if(this.hittable(k) && (k.expCarrier || (k.expRaider&&!m.complete))) this.ring(st,k.x,k.y,k.r+5,k.expCarrier?gold:red);
+      }
+    }
+  };
+  function missionLine(g,m) {
+    if(m.failed) return '电容站损毁 · 清理余敌';
+    if(m.key==='crossfire') return '夹击 · 第 '+(g.wave.idx+1)+' / '+g.wave.list.length+' 批';
+    if(m.key==='intercept') {
+      var next=g.kaiju.filter(function(k){return !k.dead&&k.expCarrier;}).sort(function(a,b){return a.expCarrier-b.expCarrier;})[0];
+      return next ? '截击呼援兽 · '+ Math.ceil(next.expCarrier-g.time)+' 秒呼援' : '截击呼援兽 · 已截断 '+m.stopped+'/'+m.carriers;
+    }
+    if(m.complete) return '任务完成 · 清理余敌';
+    if(m.key==='defense') return '电容站 '+Math.ceil(m.integrity)+'% · '+Math.max(0,Math.ceil(m.target-m.progress))+' 秒';
+    if(m.key==='escort') return '护送 '+Math.floor(m.progress/m.target*100)+'%'+(m.contested?' · 清走拦路敌人':' · 跟住检修车');
+    return (m.key==='relays'?'中继 '+(m.position===m.points[0]?'1':'2')+'/2':'守住信标')+' · 圈内 '+Math.ceil(m.target-m.progress)+' 秒';
+  }
+  U.drawExpeditionHUD=function (m) {
+    var g=this.G;
+    var text=m.age<.65 ? titles[m.key] : missionLine(g,m);
+    var width=this.tw(text)+12;
+    this.blend(240-(width>>1),26,width,15,0x172433,.87);
+    this.ctxt(text,240,28,m.failed?red:gold,{outline:0x111723});
+    if(!m.position || m.complete) return;
+    var pr={};g.st.project(m.position.x,m.position.y,17,pr);
+    if(pr.x>=16&&pr.x<MA.VW-16&&pr.y>=69&&pr.y<MA.VH-29) return;
+    var dx=pr.x-240,dy=pr.y-134,l=Math.hypot(dx,dy)||1;
+    var x=SS.clamp(Math.round(pr.x),13,MA.VW-13),y=SS.clamp(Math.round(pr.y),66,MA.VH-27);
+    this.arrow(x,y,dx/l,dy/l,cyan,true);
+  };
+  MA.expeditionBattles={mode:missionId,titles:titles};
+})(window.MA,window.SS);
+
+
+// ======== expedition-boss-tactics.js ========
+/* Encounter mechanics specific to expedition chiefs. Existing attacks still alternate with these moves. */
+(function (MA,SS) {
+  'use strict';
+  var M=MA.encounters.marks, AI=MA.AI, G=MA.Game.prototype, PI=Math.PI;
+  var warm=0xffc488, cool=0x8ddbdc, pale=0xffe1b0;
+  var profiles=[
+    ['rush','诱它撞上岩石。撞停后露出弱点。',124,64],
+    ['duel','举刀时正面减伤。绕背，或在三连斩结束后反击。',104,64],
+    ['relay','护甲接上两根导管后会减伤。先拆导管。',156,60],
+    ['relay','盐晶护住本体。拆掉晶柱后，本体短暂易伤。',161,71],
+    ['sweep','光束会扫过扇面。绕到身后或借障碍躲开。',220,1.18],
+    ['duel','正面架刀。最后一道上挑结束后才收架。',116,78],
+    ['hazard','落点会留下灼烧区。别让熔池封住退路。',136,29],
+    ['salvo','两侧镰刃会折返，从中路绕到它身后。',168,36],
+    ['rush','先推第一垄，再调头冲撞。引它撞掩体。',146,73],
+    ['gravity','风眼会持续拉扯，爆发前留一次冲刺。',162,78],
+    ['relay','龙骨两侧有供能舱，打掉它们再打本体。',150,67],
+    ['gravity','磁场先吸向中心，半血后会排斥。靠近边缘前留冲刺。',176,91],
+    ['sweep','横索会持续扫过道路，扫完后索架卡住。',228,1.48],
+    ['dive','下潜后从另一处破水。等喷涌结束再上前。',159,49],
+    ['hazard','喷泉会留下灼热水潭。横过空地，别沿旧落点退。',146,38],
+    ['dive','会从侧后方钻出，露头后沿崖边突进。',162,59],
+    ['relay','红树根桩给本体供能。沿着连线拆根桩。',168,74],
+    ['salvo','帆翼从两侧封道。横穿弹道，等折返结束。',211,47],
+    ['brood','随从会给孢树疗伤。先截断发光的孢线。',160,53],
+    ['dive','钻地后从旧站位侧后冲出，落点清空时可抢攻。',170,70],
+    ['sweep','两道吊臂扫线交错。别急着站回第一道扫过的位置。',238,1.74],
+    ['salvo','回声弹会从两侧折返，中间一发会追踪。',208,48],
+    ['relay','拆掉供能柜可解除护盾。低血量时闸门会持续扫射。',234,77],
+    ['gravity','先用锚场拉住退路，再炸外围。半血后还会召援。',182,96]
+  ];
+  function dist(a,b) { return Math.hypot(a.x-b.x,a.y-b.y); }
+  function point(o,a,r) {return {x:o.x+Math.cos(a)*r,y:o.y+Math.sin(a)*r};}
+  function bearing(o,t) { return Math.atan2(t.y-o.y,t.x-o.x); }
+  function lead(G,max) {
+    var p=G.player,v=Math.hypot(p.vx,p.vy), step=v>1?Math.min(max/v,.42):0;
+    return {x:SS.clamp(p.x+p.vx*step,24,G.world.W-24),y:SS.clamp(p.y+p.vy*step,27,G.world.H-24)};
+  }
+  function stamped(g,k,a,len,w) { return M.parallel(g,k,a,0,len,w); }
+  function circle(p,r,inner,kind) {
+    var m=M.circle(p.x,p.y,r,inner);
+    m.cover=true; m.expeditionAttack=kind;
+    return m;
+  }
+  function arc(k,a,r,half) {
+    var m={shape:'sector',x:k.x,y:k.y,r:r,outline:[],cover:true};
+    for(var i=0;i<=7;i++) m.outline.push(point(k,a-half+i*half*2/7,r));
+    return m;
+  }
+  function warnRing(g,o,r,col) {
+    g.rings.push({x:o.x,y:o.y,r0:r,r1:r,color:col,t:.13,max:.13,warning:true});
+  }
+  function setExposed(k,amount,forSeconds) {
+    k.vuln=Math.max(k.vulnT>0?k.vuln:0,amount); k.vulnT=Math.max(k.vulnT,forSeconds);
+  }
+  function plannedDash(G,k,a,len) {
+    var line=stamped(G,k,a,len,k.r-2), obstructed=false;
+    for(var i=7;i<len;i+=5) {
+      if(G.world.blocked(k.x+line.ux*i,k.y+line.uy*i,k.r,0)) {
+        line.len=Math.max(1,i-5); obstructed=true; break;
+      }
+    }
+    line.rush=true; line.expeditionCrash=obstructed; line.expeditionRush=true;
+    return line;
+  }
+  function sweep(G,k,a,profile,turn) {
+    var direction=(turn%2===0?1:-1);
+    var mark=arc(k,a,profile[2],profile[3]*.61);
+    mark.expeditionAttack='sweep'; mark.aim=a; mark.direction=direction; mark.reach=profile[2];
+    mark.span=profile[3]; mark.seconds=k.phase ? 1.14 : 1.38;
+    return [M.stage(.95,[mark])];
+  }
+  function bestDive(G,k,a,profile,turn) {
+    var aim=lead(G,25), sign=turn%2?1:-1, best=null;
+    for (var n=0;n<8;n++) {
+      var q=point(aim,a+PI+(n%2===0?1:-1)*sign*(.6+(n>>1)*.49),profile[3]+15);
+      if(G.world.clear(q.x,q.y,k.r+3) && q.x>42 && q.x<G.world.W-42 && q.y>45 && q.y<G.world.H-42) {best=q;break;}
+    }
+    return best || {x:k.x,y:k.y};
+  }
+  function shots(G,k,a,profile,turn) {
+    var side=turn%2?1:-1, base=k.def.colors[1], baits=[];
+    for(var i=-1;i<=1;i+=2) {
+      var port=point(k,a+PI/2,i*profile[3]), aim=point(lead(G,27),a+PI/2,-side*i*26);
+      if(G.world.blocked(port.x,port.y,4,8)) port=k;
+      var m=stamped(G,port,bearing(port,aim),profile[2]+36,4);
+      m.speed=158+12*(k.phase||0);m.ink=base;m.returnAfter=Math.max(.26,m.len/m.speed*.77);
+      baits.push(m);
+    }
+    var center=stamped(G,k,bearing(k,lead(G,36)),profile[2],4);
+    center.speed=229;center.ink=pale;
+    if(k.def.expeditionBoss===21 && k.phase) {center.speed=156;center.expeditionHoming=true;}
+    return [M.stage(.88,baits),M.stage(.64,[center])];
+  }
+
+  function signature(G,k,a,turn) {
+    var index=k.def.expeditionBoss, p=profiles[index], sign=turn%2?1:-1;
+    var predicted=lead(G,32);
+    if (p[0]==='rush') {
+      var first=plannedDash(G,k,bearing(k,predicted),p[2]);
+      var stages=[M.stage(.82,[first])];
+      if(!first.expeditionCrash && (k.phase || index===8)) stages.push({wind:.64,marks:[],follow:function(G,k) {
+        return k.vulnT>0 ? [arc(k,k.yaw-PI/2,42,.44)] :
+          [plannedDash(G,k,bearing(k,lead(G,29)),p[2]*.82)];
+      }});
+      return stages;
+    }
+    if(p[0]==='duel') {
+      var slash=arc(k,a,p[3],.78);
+      var combo=[M.stage(.72,[slash]),{wind:.59,marks:[],follow:function(G,k){
+        var locked=bearing(k,lead(G,24)); k.yaw=locked+PI/2;
+        return [stamped(G,k,locked,p[2],8)];
+      }}];
+      if(k.phase || index===5) combo.push({wind:.59,marks:[],follow:function(G,k){
+        var final=bearing(k,G.player); k.yaw=final+PI/2; return [arc(k,final,p[3]+9,1.45)];
+      }});
+      return combo;
+    }
+    if(p[0]==='sweep' || index===22&&k.phase) return sweep(G,k,bearing(k,predicted),
+      index===22?['sweep','',234,1.66]:p,turn);
+    if(p[0]==='dive') {
+      var rise=bestDive(G,k,a,p,turn), mark=circle(rise,index===13?46:39,0,'dive');
+      return [M.stage(.72,[mark])];
+    }
+    if(p[0]==='salvo') return shots(G,k,a,p,turn);
+    if(p[0]==='gravity') return [M.stage(.88,[circle(predicted,p[3],p[3]-20,'gravity')])];
+    if(p[0]==='hazard'||p[0]==='brood') {
+      var r=p[3], offsets=index===14?[-1,0,1]:k.phase?[-1,0,1]:[-1,1];
+      return [M.stage(.90,offsets.map(function(lane) {
+        var where=point(predicted,a+PI/2,lane*(r*1.7)+sign*8);
+        where.x=SS.clamp(where.x,24,G.world.W-24); where.y=SS.clamp(where.y,27,G.world.H-24);
+        var m=circle(where,r,index===18?r*.52:0,'pool');m.kind=index===18?'dust':'fire';return m;
+      }))];
+    }
+    // A chief with shields still has to aim. Lead the marked bolts by strafing.
+    return [M.stage(.93,[stamped(G,k,a-.23,p[2],8),stamped(G,k,a+.23,p[2],8)]),
+      {wind:.76,marks:[],follow:function(G,k){return [circle(lead(G,21),29,0)];}}];
+  }
+
+  var partModels=Object.create(null);
+  function partModel(index,col) {
+    var cache=partModels[index];
+    if(!cache) {
+      cache=partModels[index]=new SS.Vol(15,15,23);
+      cache.cyl(7,7,0,3,7,6,0x3d4e5d).cyl(7,7,4,7,6,5,0x696976);
+      cache.box(3,3,8,11,11,17,0x304450).box(5,2,9,9,12,18,col,1);
+      cache.box(2,2,18,12,12,20,0xa69c81).box(5,5,20,9,9,22,0x748b8d);
+    }
+    var unit=new SS.Node(cache);
+    return {root:unit,nodes:[unit],parts:{}};
+  }
+  function placeParts(g,k,profile) {
+    var a=bearing(k,g.player), index=k.def.expeditionBoss, placed=0, id=k.def.id.slice(4);
+    var def=Object.assign({},MA.kaiju[id],{r:8,h:23,speed:1,hp:Math.round(98+profile[3]*.92),z:0,nav:'none',boss:false,
+      build:function(){return partModel(index,k.def.colors[1]);},animate:function(){}});
+    for(var n=0;n<12 && placed<2;n++) {
+      var pos=point(k,a+(n%2?1:-1)*(1.12+(n>>1)*.55),profile[3]+(n>>2)*11);
+      if(!g.world.clear(pos.x,pos.y,14)||dist(g.player,pos)<29 ||
+        k.expParts.some(function(part){return !part.dead&&dist(pos,part)<40;})) continue;
+      var relay=g.makeKaiju(def,pos.x,pos.y);
+      relay.expPartOf=k; relay.knockRes=1; relay.wait=.52; relay.life=0;
+      k.expParts.push(relay);placed++;
+      warnRing(g,pos,15,cool);
+    }
+    return placed;
+  }
+
+  function update(G,k,dt) {
+    var index=k.def.expeditionBoss, profile=profiles[index], kind=profile[0], p=G.player;
+    if (kind==='relay') {
+      var phase=k.expRelayPhase||0;
+      if (phase===0 && k.hp<=k.maxHp*.78 || phase===1 && index>=16 && k.hp<=k.maxHp*.34 && !k.expPartCount) {
+        k.expRelayPhase=phase+1;
+        k.expParts=[];
+        k.expPartCount=placeParts(G,k,profile);
+        if(k.expPartCount) G.sfx('shieldhit');
+      }
+      if (k.expPartCount && G.tick%8===0) {
+        k.expParts.forEach(function(part) {
+          if(part.dead)return;
+          G.beams.push({x0:part.x,y0:part.y,z0:19,x1:k.x,y1:k.y,z1:k.z+k.def.h*.65,
+            color:cool,w:.6,clean:true,life:.14,max:.14});
+        });
+      }
+    }
+    if (kind==='brood' && k.expeditionCallUsed && (k.expHealed||0)<k.maxHp*.10) {
+      var link=G.kaiju.find(function(q){return !q.boss&&G.hittable(q)&&dist(q,k)<156;});
+      if(link) {
+        var heal=Math.min(k.maxHp-k.hp,k.maxHp*.10-(k.expHealed||0),k.maxHp*.024*dt);
+        k.hp+=heal; k.expHealed=(k.expHealed||0)+heal;
+        if(G.tick%8===0)G.beams.push({x0:link.x,y0:link.y,z0:16,x1:k.x,y1:k.y,z1:k.z+k.def.h*.56,
+          color:0x9cdd95,w:.6,clean:true,life:.14,max:.14});
+      }
+    }
+    if (k.expRecovery>0) {
+      k.expRecovery-=dt;
+      k.pose.attack=0;
+      AI.drive(G,k,0,0,0,dt);
+      return true;
+    }
+    var move=k.expMove;
+    if(!move) return false;
+    move.left-=dt;
+    var elapsed=1-Math.max(0,move.left)/move.total;
+    if(move.kind==='sweep') {
+      var angle=move.aim+(elapsed-.5)*move.span*move.direction;
+      var line=stamped(G,k,angle,move.reach,7);
+      k.yaw=angle+PI/2; k.pose.attack=.95;
+      if(G.tick%4===0) {
+        G.beams.push({x0:k.x,y0:k.y,z0:k.z+8,x1:k.x+line.ux*line.len,y1:k.y+line.uy*line.len,
+          z1:k.z+8,color:pale,w:2,clean:true,life:.08,max:.08});
+        warnRing(G,k,15,warm);
+      }
+      if (MA.encounters.touches(line,p) && G.world.los(k.x,k.y,p.x,p.y) && p.z<22) {
+        G.hurtPlayer(k.def.dmg*G.hpScale*.94,k.x,k.y,k);
+      }
+    } else if (move.kind==='gravity') {
+      var d=dist(p,move.mark), strength=index===11&&k.phase?-1:1;
+      if(d<move.mark.r+p.r && d>1 && !p.dashT && p.z<20 && p.buffs.star<=0) {
+        var force=dt*(index===23?330:260)*strength;
+        G.shove(p,(move.mark.x-p.x)/d,(move.mark.y-p.y)/d,force);
+      }
+      if(G.tick%7===0) {warnRing(G,move.mark,move.mark.r,warm); warnRing(G,move.mark,move.mark.inner,warm);}
+    } else if(G.tick%7===0) warnRing(G,move.mark,move.mark.r,warm);
+    if(move.left>0) return true;
+    k.expMove=null;
+    if (move.kind==='dive') {k.x=move.mark.x;k.y=move.mark.y;k.hidden=false;G.sfx('erupt');}
+    if(move.kind!=='sweep') {
+      var mark=move.mark;mark.expeditionAttack=null;
+      MA.encounters.resolve(G,k,mark);
+    }
+    k.atkCd=Math.max(k.atkCd,.32);
+    k.expRecovery=move.kind==='dive'?1.0:.76;
+    setExposed(k,move.kind==='dive'?.45:.24,k.expRecovery+.25);
+    return true;
+  }
+
+  function resolve(G,k,mark) {
+    if (!mark.expeditionAttack) return false;
+    var kind=mark.expeditionAttack;
+    if(kind==='pool') {
+      G.hazards.push({x:mark.x,y:mark.y,r:mark.r,life:k.phase?6.4:4.6,kind:mark.kind,
+        dps:k.def.dmg*G.hpScale*.52,tick:.24,slow:mark.kind==='dust'});
+      G.sparks(mark.x,mark.y,5,11,k.def.colors[1]);
+    } else {
+      var time=kind==='sweep' ? mark.seconds : kind==='gravity'?1.36:(k.phase?.70:.91);
+      k.expMove={kind:kind,mark:mark,aim:mark.aim,direction:mark.direction,reach:mark.reach,
+        span:mark.span,total:time,left:time};
+      k.vx=k.vy=0;
+      if(kind==='dive') {k.hidden=true;G.dust(k.x,k.y,12);G.sfx('dig');}
+    }
+    return true;
+  }
+
+  function damageScale(g,k,o) {
+    if (k.expPartCount) return .32;
+    var index=k.def.expeditionBoss;
+    if(profiles[index][0]!=='duel' || k.vulnT>0 || k.expRecovery>0 || (k.streetPlan && k.pose.attack>.73))return 1;
+    var incoming=o.kx===undefined || !o.kx&&!o.ky ? bearing(k,g.player)+PI/2 : Math.atan2(-o.kx,o.ky);
+    var guarding=Math.cos(incoming-k.yaw)>.52;
+    if(guarding && g.tick%5===0)g.sparks(k.x,k.y,k.z+k.def.h*.64,3,cool);
+    return guarding?.36:1;
+  }
+  G.destroyExpeditionPart=function(part) {
+    var boss=part.expPartOf;
+    boss.expPartCount=Math.max(0,boss.expPartCount-1);
+    this.sparks(part.x,part.y,12,12,cool); this.sfx('shieldbreak');
+    if(!boss.expPartCount && !boss.dead) {
+      setExposed(boss,.55,4.2);
+    }
+  };
+  G.cleanupExpeditionBoss=function(boss) {
+    if(boss.expParts)boss.expParts.forEach(function(part){part.dead=true;});
+  };
+  Object.keys(MA.bosses).forEach(function(id) {
+    var def=MA.bosses[id];
+    if (def.expeditionBoss!==undefined) def.desc=profiles[def.expeditionBoss][1];
+  });
+  MA.expeditionBoss={profiles:profiles,signature:signature,update:update,resolve:resolve,damageScale:damageScale,
+    exposed:setExposed};
 })(window.MA,window.SS);
 
 
@@ -21425,8 +22034,13 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     ui.txt(info,469,193,C.cyan,{align:'r'});
     var names=(device?'设施 · '+device.name+'    ':'')+(boss?'首领 · '+boss.name:'');
     ui.txt(names,95,207,C.gold);
-    var hint=area.expedition && boss ? boss.desc : device ? device.hint : '拖动地图或滚轮浏览航线，点选地区查看任务。';
+    var hint=device ? device.hint : '点选地区查看任务。';
     var lines=MA.text.wrap(hint,375,{strict:true});
+    if(area.expedition && boss) {
+      var battles=MA.expeditionBattles;
+      var tasks=[0,1].map(function(street){return battles.titles[battles.mode(area,street)];});
+      lines=['任务 · '+tasks.join(' / ')].concat(MA.text.wrap(boss.desc,375,{strict:true})).slice(0,2);
+    }
     lines.forEach(function(s,i){ui.txt(s,95,(lines.length>1?220:224)+12*i,C.dim);});
     ui.rect(5,243,470,1,C.line);
     ui.button('map:back',9,248,79,18,ctx==='flight'?'继续飞行':ctx==='hangar'?'返回机库':'返回');
