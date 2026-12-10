@@ -1885,7 +1885,7 @@ window.addEventListener('error', function (e) {
     voidburst: 1.6, ramcharge: 1.6, ramgo: 1.5, field: 1.8, shieldhit: 2.2, shieldbreak: 1.8,
     stun: 2.8, summon: 1.8, steal: 2.2, explode_self: 1.15, heal: 2.0, buff: 2.2, star: 2.0,
     partswap: 2.4, itemget: 2.2, takeoff: 1.8, land: 1.8, fly: 1.8, fine: 1.7, shoprun: 1.8,
-    elite: 1.4, crit: 2.0, wallhit: 1.8, jump: 3.0, zap: 3.2, saw: 2.6, cast: 1.8, coin: 2.4
+    elite: 1.4, crit: 2.0, swordCut: 1.45, swordSweep: 1.55, wallhit: 1.8, jump: 3.0, zap: 3.2, saw: 2.6, cast: 1.8, coin: 2.4
   };
   function def(name, dur, build) { SFX[name] = { dur: dur, build: build, trim: TRIM[name] === undefined ? 1 : TRIM[name] }; ORDER.push(name); }
 
@@ -2340,6 +2340,14 @@ window.addEventListener('error', function (e) {
     v.osc({ type: 'square', f0: 1800, f1: 420, dur: 0.09, g: 0.15, filter: { type: 'lowpass', f0: 4200, f1: 1200 } });
     v.osc({ type: 'sine', f0: 240, f1: 70, dur: 0.18, g: 0.26, attack: 0.002 });
     v.osc({ t: 0.02, type: 'sine', f0: 2640, f1: 3300, dur: 0.12, g: 0.08, attack: 0.002 });
+  });
+  def('swordCut',.19,function (v) {
+    v.noise({dur:.13,g:.24,attack:.006,filter:{type:'bandpass',f0:3400,f1:920,Q:1.4}});
+    v.osc({type:'triangle',f0:960,f1:450,dur:.10,g:.06,attack:.003});
+  });
+  def('swordSweep',.24,function (v) {
+    v.noise({dur:.19,g:.29,attack:.012,filter:{type:'bandpass',f0:2600,f1:480,Q:1.25}});
+    v.osc({type:'triangle',f0:620,f1:110,dur:.19,g:.13,attack:.004});
   });
   def('wallhit', 0.44, function (v) {         // 撞楼：混凝土碎裂
     v.noise({ dur: 0.26, g: 0.26, attack: 0.002, filter: { type: 'lowpass', f0: 1800, f1: 260, Q: 1.3 } });
@@ -3278,17 +3286,35 @@ window.addEventListener('error', function (e) {
     var root = new SS.Node(null);
     var hips = new SS.Node(d.vols.hips(pal)), torso = new SS.Node(d.vols.torso(pal));
     var legL = new SS.Node(legVol), legR = new SS.Node(legVol);        // 左右腿共用同一个体积
-    var gunBuild = o.saber && MA.saberBlade ? MA.saberBlade : (id === 'saber' && o.saber === false ? MA.mechs.iron.vols.gun : d.vols.gun);
+    var swordSide = o.saber === 'sub' ? -1 : (o.saber || id === 'saber' && o.saber !== false) ? 1 : 0;
+    var gunBuild = id === 'saber' ? MA.mechs.iron.vols.gun : d.vols.gun;
     var gun = new SS.Node(gunBuild(pal)), fist = new SS.Node(d.vols.fist(pal)), pack = new SS.Node(thr.build(pal));
     legL.at(-rig.legX, 0, 0).setRest(); legR.at(rig.legX, 0, 0).setRest();
     hips.at(0, 0, hipZ).setRest(); torso.at(0, 0, torsoZ).setRest();
     gun.at(rig.gunAt[0], rig.gunAt[1], rig.gunAt[2]).setRest();
     fist.at(rig.fistAt[0], rig.fistAt[1], rig.fistAt[2]).setRest();
     pack.at(rig.packAt[0], rig.packAt[1], rig.packAt[2]).setRest();
-    torso.add(gun); torso.add(fist); torso.add(pack);
+    if (swordSide !== 1) torso.add(gun);
+    if (swordSide !== -1) torso.add(fist);
+    torso.add(pack);
     root.add(legL); root.add(legR); root.add(hips); root.add(torso);
 
-    var nodes = [hips, legL, legR, torso, gun, fist, pack], formNodes = [], top = torsoZ + (rig.headTop || 12);
+    var nodes = [hips, legL, legR, torso, pack], formNodes = [], top = torsoZ + (rig.headTop || 12);
+    if (swordSide !== 1) nodes.push(gun);
+    if (swordSide !== -1) nodes.push(fist);
+    var sword, arm, wrist;
+    if (swordSide) {
+      var shoulder = swordSide === 1 ? rig.gunAt : rig.fistAt;
+      var armVol = new SS.Vol(8,14,9);
+      armVol.box(1,8,1,6,13,7,pal.dark).box(0,8,3,7,12,8,pal.main)
+        .box(2,2,2,5,10,6,pal.steel || 0x8c93a3).box(1,0,1,6,4,6,pal.dark)
+        .box(2,4,6,5,6,7,pal.lite);
+      arm = torso.add(new SS.Node(null)).at(shoulder[0],shoulder[1],shoulder[2]+7);
+      var sleeve = arm.add(new SS.Node(armVol)).at(0,-5,-4);
+      wrist = arm.add(new SS.Node(null)).at(0,-10,0);
+      sword = wrist.add(new SS.Node(MA.saberBlade(pal))).at(0,-14,-6);
+      nodes.push(sleeve,sword);
+    }
     [d.vols.form, d.vols.overdrive].forEach(function (build, index) {
       if (!build) return;
       var fl = build(pal) || [];
@@ -3305,13 +3331,41 @@ window.addEventListener('error', function (e) {
     return {
       root: root, def: d,
       parts: { hips: hips, legL: legL, legR: legR, torso: torso, gun: gun, fist: fist, pack: pack },
-      nodes: nodes, formNodes: formNodes,
+      nodes: nodes, formNodes: formNodes, sword: sword, swordSide: swordSide, swordArm: arm, swordWrist: wrist, swordPose: sword ? [0,0,0] : null,
       height: top,
       muzzle: { fwd: mz.fwd, side: mz.side, z: torsoZ + mz.z },
       legH: legH, legs: legId, thr: thrId, paint: o.paint || 'std'
     };
   };
 
+  // Time, shoulder yaw/pitch, wrist yaw/pitch, torso twist/roll, and knee dip.
+  var swordRest = [0,.15,-.16,.04,-.28,0,0,0];
+  var swordMoves = [
+    [swordRest,[.18,1.39,-.24,.57,-.22,.27,.14,1.4],[.43,-.32,.02,.06,-.01,-.12,-.10,.8],
+      [.67,-1.40,.32,-.41,.12,-.30,-.24,1.9],swordRest],
+    [swordRest,[.18,-1.47,.24,-.63,.19,-.23,-.17,1.8],[.43,-.21,-.12,.06,-.13,.04,.06,.8],
+      [.69,1.34,-.48,.49,-.31,.30,.23,.3],swordRest],
+    [swordRest,[.23,1.45,-.68,.67,-.27,.34,.23,2.4],[.47,-.26,.04,.05,-.01,-.03,-.14,2.7],
+      [.72,-1.62,.24,-.53,.13,-.43,-.30,3.3],swordRest]
+  ];
+  function playSword(m, swing) {
+    var frames = swing ? swordMoves[swing.stage] : null;
+    var a = swordRest, b = swordRest, u = 0, side = m.swordSide;
+    if (frames) {
+      var i = 1;
+      while (i < 4 && swing.progress > frames[i][0]) i++;
+      a = frames[i-1]; b = frames[i];
+      var q = clamp((swing.progress-a[0])/((i === 4 ? 1 : b[0])-a[0]),0,1);
+      u = q*q*(3-2*q);
+    }
+    m.swordArm.rotate(side*SS.lerp(a[1],b[1],u),SS.lerp(a[2],b[2],u),side*.08);
+    m.swordWrist.rotate(side*SS.lerp(a[3],b[3],u),SS.lerp(a[4],b[4],u),side*.13);
+    var pose = m.swordPose;
+    pose[0] = side*SS.lerp(a[5],b[5],u);
+    pose[1] = side*SS.lerp(a[6],b[6],u);
+    pose[2] = SS.lerp(a[7],b[7],u);
+    return pose;
+  }
   /* 统一动画。pose: { aimYaw, legYaw, walk, move, recoil, dash, stomp, hurt, dead, form(0..1), fly(0..1), cast(0..1) }
    * 每帧不分配对象（只改节点字段）。 */
   MA.animateMech = function (m, ps, t) {
@@ -3323,16 +3377,20 @@ window.addEventListener('error', function (e) {
     // 腿：sw > 0 时左腿前、右腿后；践踏时左腿抬起；冲刺 / 飞行时两腿后收
     q.legL.hingeRest(-rig.legX, 0, legH - 1, 0, -sw * a.sw + st * a.stompLeg - dash * a.dashLeg + dd * a.deadLeg - fly * 0.32);
     q.legR.hingeRest(rig.legX, 0, legH - 1, 0, sw * a.sw + dash * a.dashLeg - dd * a.deadLeg * 0.77 - fly * 0.32);
+    var swing = m.sword && !dd && !fly ? ps.sword : null;
+    var swordPose = m.sword ? playSword(m,swing) : null;
+    var aim = (swing ? swing.yaw : ps.aimYaw || 0) - (ps.legYaw || 0);
     // 躯干：瞄准偏航 + 后坐 / 冲刺前倾 / 倒地 / 受击 / 飞行前倾 / 施法后仰
-    q.torso.rotate((ps.aimYaw || 0) - (ps.legYaw || 0),
+    q.torso.rotate(aim + (swordPose ? swordPose[0] : 0),
       -rec * a.recoil + dash * a.dashTilt - dd * a.deadTilt - hurt * (a.hurtTilt === undefined ? 0.1 : a.hurtTilt) + fly * 0.16 - cast * 0.14,
-      sw * a.sway);
-    q.torso.T[2] = legH + (rig.torsoZ || 0) + bob * a.bob - st * a.stompDip - dd * a.deadDip + Math.sin(t * (a.idleHz || 1.7)) * a.idle + fly * (2 + Math.sin(t * 3.1) * 0.9) - brace * 2.5;
+      sw * a.sway + (swordPose ? swordPose[1] : 0));
+    q.torso.T[2] = legH + (rig.torsoZ || 0) + bob * a.bob - st * a.stompDip - dd * a.deadDip + Math.sin(t * (a.idleHz || 1.7)) * a.idle + fly * (2 + Math.sin(t * 3.1) * 0.9) - brace * 2.5 - (swordPose ? swordPose[2] : 0);
     // 右臂炮：后坐时炮口上抬；施法时跟着抬
     var gp = a.gunPivot || [2, 5];
-    q.gun.hingeRest(rig.gunAt[0], rig.gunAt[1] + gp[0], rig.gunAt[2] + gp[1], (ps.saber || 0) * 1.22, -rec * a.gunRecoil + dash * a.gunDash + cast * 0.3);
+    if (m.swordSide !== 1) q.gun.hingeRest(rig.gunAt[0],rig.gunAt[1]+gp[0],rig.gunAt[2]+gp[1],0,-rec*a.gunRecoil+dash*a.gunDash+cast*.3);
     // 左拳：践踏时砸下；施法时高举
-    q.fist.rotate(0, st * a.fistStomp + sw * a.fistSwing * mv - dd * (a.fistDead === undefined ? 0.4 : a.fistDead) + cast * 0.95, 0);
+    if (m.swordSide !== -1) q.fist.rotate(swordPose ? -swordPose[0]*.70 : 0,
+      st*a.fistStomp + sw*a.fistSwing*mv - dd*(a.fistDead === undefined ? .4 : a.fistDead) + cast*.95 - (swing ? .2 : 0),0);
     // 推进器：冲刺 / 飞行时前倾，形态二时按 formPack 展开
     q.pack.rotate(-dash * a.packDash + dd * (a.packDead === undefined ? 0.2 : a.packDead) - fly * 0.3 + (form > 0.5 ? (a.formPack || 0) : 0), 0, 0);
     // 形态二专属节点：按 form 渐显（用 scan 从下往上长出来）
@@ -13714,7 +13772,7 @@ window.addEventListener('error', function (e) {
     this.texts.length = 0; this.lights.length = 0; this.beams.length = 0; this.mines.length = 0;
     this.rings.length = 0; this.lines.length = 0; this.fields.length = 0; this.keepers.length = 0;
     this.fx.n = 0; this.sfxQ.length = 0; this.hitMark = 0;
-    if (this.player) { this.player.boom = null; this.player.ramT = 0; this.player.ramGo = 0; this.player.press = null; this.player.ramSt = null; }
+    if (this.player) { this.cancelSword(this.player); this.player.boom = null; this.player.ramT = 0; this.player.ramGo = 0; this.player.press = null; this.player.ramSt = null; }
   };
   Game.prototype.codex = function (kind, id) {
     var c = this.meta.codex[kind]; if (!c || !id) return;
@@ -13806,7 +13864,7 @@ window.addEventListener('error', function (e) {
   Game.prototype.equippedRig = function () {
     var run = this.run, slots = run.slots;
     return { legs: slots.legs.id, thr: slots.thr.id, paint: run.paint,
-      saber: slots.main.id === 'saber' || !!(slots.sub && slots.sub.id === 'saber') };
+      saber: slots.main.id === 'saber' ? 'main' : slots.sub && slots.sub.id === 'saber' ? 'sub' : false };
   };
   // 换腿 / 换推进器 / 换涂装后重新拼模型
   Game.prototype.rebuildModel = function () {
@@ -14086,7 +14144,7 @@ window.addEventListener('error', function (e) {
     var run = this.run, d = this.world.dcfg, boss = (i % MA.ALLEYS) === MA.ALLEYS - 1;
     var p = this.player, w = this.world;
     p.x = w.playerStart.x; p.y = w.playerStart.y; p.z = 0; p.vx = p.vy = 0; p.dashT = 0; p.inv = 0; p.heat = 0; p.over = false; p.stompCdT = 0; p.charge = 0;
-    p.hopT = p.hopCd = p.saberPoseT = 0; p.saberCombo = {}; p.laserFocus = {};
+    p.hopT = p.hopCd = 0; this.cancelSword(p); p.saberCombo = {}; p.laserFocus = {};
     this.resetWindup(p);
     p.ramT = 0; p.ramGo = 0; p.boom = null; p.pose.fly = 0; p.slowT = 0;
     this.cam.x = p.x; this.cam.y = p.y;
@@ -14441,8 +14499,8 @@ window.addEventListener('error', function (e) {
     ps.dash = p.dashT > 0 || p.ramGo > 0 ? 1 : 0; ps.stomp = p.stompPhase > 0 ? Math.sin((1 - p.stompPhase / 0.34) * Math.PI) : 0;
     ps.hurt = p.hurtT > 0 ? 1 : 0; ps.dead = p.dead ? Math.min(1, p.deadT / 1.4) : 0; ps.form = p.formT; ps.drive = p.drivePose;
     ps.cast = p.castT > 0 ? Math.sin(Math.min(1, p.castT / 0.4) * Math.PI) : 0;
-    ps.saber = p.saberPoseT > 0 ? p.saberPoseSide * (1 - 2 * p.saberPoseT / 0.23) : 0;
     ps.brace = Math.max(p.windup.main.ratio,p.windup.sub.ratio);
+    this.updateSword(p);
     var ck = Math.min(1, 5 * dt);
     this.cam.x += (p.x + p.dx * 26 - this.cam.x) * ck; this.cam.y += (p.y + p.dy * 26 - this.cam.y) * ck;
   };
@@ -14969,7 +15027,7 @@ window.addEventListener('error', function (e) {
         this.explode(p.x, p.y, 60, 40, { quiet: true });
         this.texts.push({ x: p.x, y: p.y, z: 40, v: '应急护盾', life: 1.2, max: 1.2, col: P.goldL });
       } else {
-        p.hp = 0; p.dead = true; p.deadT = 0; this.phase = 'dying'; this.phaseT = 1.9;
+        p.hp = 0; p.dead = true; p.deadT = 0; this.cancelSword(p); this.phase = 'dying'; this.phaseT = 1.9;
         this.explode(p.x, p.y, 44, 0, { quiet: true }); this.sfx('mechdie');
       }
     }
@@ -15556,7 +15614,7 @@ window.addEventListener('error', function (e) {
       run.slots[o.slot] = { id: o.id, lv: cur ? cur.lv : 1 };
       if (o.slot === 'legs' || o.slot === 'thr' || (o.slot === 'main' || o.slot === 'sub') &&
           (o.id === 'saber' || (cur && cur.id === 'saber'))) this.rebuildModel();
-      if (o.slot === 'main' || o.slot === 'sub') { p.saberCombo[o.slot] = null; p.laserFocus[o.slot] = null; }
+      if (o.slot === 'main' || o.slot === 'sub') { if (p.saberSwing && p.saberSwing.slot === o.slot) this.cancelSword(p); p.saberCombo[o.slot] = null; p.laserFocus[o.slot] = null; }
       if (o.slot === 'spell') p.ability = p.magic ? 'spell' : 'stomp';
       this.resetWindup(p); p.cd.main = 0; p.cd.sub = 0;
       this.recalc(p);
@@ -15982,7 +16040,8 @@ window.addEventListener('error', function (e) {
     }
   };
   Game.prototype.beam = function (st, b) {
-    var n = Math.max(1, Math.ceil(Math.hypot(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0) / 2)), c = SS.packC(b.color), c2 = 0xffffffff, c3 = SS.packC(SS.mul(b.color, 0.55)), k = b.life / b.max, i, u, x, y, z, pr = _pr, px, py, dx, dy, hw, m;
+    var n = Math.max(1, Math.ceil(Math.hypot(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0) / (b.edge ? 0.8 : 2))), c = SS.packC(b.color), c2 = 0xffffffff, c3 = SS.packC(SS.mul(b.color, 0.55)), k = b.life / b.max, i, u, x, y, z, pr = _pr, px, py, dx, dy, hw, m;
+    if (b.edge) c = SS.packC(SS.mul(b.color,.64+.36*k));
     for (i = 0; i <= n; i++) {
       u = i / n; x = b.x0 + (b.x1 - b.x0) * u; y = b.y0 + (b.y1 - b.y0) * u; z = b.z0 + (b.z1 - b.z0) * u;
       if (b.clean) {
@@ -16709,11 +16768,11 @@ window.addEventListener('error', function (e) {
 
   function blade(p) {
     var v = new SS.Vol(11, 38, 12);
-    v.box(3, 29, 1, 7, 37, 9, p.main);
-    v.box(0, 25, 4, 10, 28, 7, p.steel || 0x8c93a3);
-    v.box(3, 5, 4, 7, 24, 7, p.lite);
-    v.box(4, 1, 5, 6, 4, 6, p.lite);
-    v.box(6, 5, 7, 7, 24, 7, MA.em(p.glow));
+    v.box(4,29,4,6,37,7,p.dark).box(3,35,3,7,37,8,p.main);
+    v.box(0,25,4,10,28,7,p.steel || 0x8c93a3).box(1,25,6,9,26,7,MA.em(p.glow));
+    v.box(2,6,5,8,24,6,p.lite).box(3,6,4,7,24,7,p.steel || 0x8c93a3);
+    v.box(3,3,5,8,5,6,p.lite).box(5,1,5,8,2,6,p.lite);
+    v.box(8,2,6,8,24,7,MA.em(p.glow)).box(5,6,7,6,24,7,p.lite);
     return v;
   }
   MA.saberBlade = blade;
@@ -16770,7 +16829,7 @@ window.addEventListener('error', function (e) {
     }, stats);
   }
 
-  weapon('saber', '弧刃', '按住挥出左右连斩，第三刀大横扫，可反拨正面直射弹。', ['impact','mobility'],
+  weapon('saber', '弧刃', '按住依次下斩、反手上挑、抬剑横扫。第三刀可弹回正面直射弹。', ['impact','mobility'],
     { color: 0xffd99a, dmg: 27, rate: 3.6, heat: 2, range: 44, knock: 28 });
   weapon('sonic', '定向声浪', '宽角声波穿过怪群，打中蓄势的小怪时短暂压制，墙体能挡住。', ['impact'],
     { color: 0xcd9eff, dmg: 17, rate: 2.1, heat: 7, range: 103, knock: 29 });
@@ -16800,8 +16859,8 @@ window.addEventListener('error', function (e) {
   function ring(g, x, y, start, end, color, t) {
     g.rings.push({ x:x, y:y, r0:start, r1:end, t:t, max:t, color:color });
   }
-  function beam(g, x, y, z, ex, ey, ez, color, w, t) {
-    g.beams.push({ x0:x, y0:y, z0:z, x1:ex, y1:ey, z1:ez, life:t, max:t, color:color, w:w, clean:true });
+  function beam(g, x, y, z, ex, ey, ez, color, w, t, edge) {
+    g.beams.push({ x0:x, y0:y, z0:z, x1:ex, y1:ey, z1:ez, life:t, max:t, color:color, w:w, clean:true, edge:edge });
   }
   function label(g, x, y, z, text, color) {
     g.texts.push({ x:x, y:y, z:z, v:text, col:color, life:0.58, max:0.58 });
@@ -16836,7 +16895,6 @@ window.addEventListener('error', function (e) {
   };
 
   G.striderHeight = function (p, dt) {
-    p.saberPoseT = Math.max(0,p.saberPoseT-dt);
     if (p.model.legs !== 'spring') { p.z = 0; p.hopT = p.hopCd = 0; return; }
     p.hopCd = Math.max(0,p.hopCd-dt);
     if (p.hopT > 0) {
@@ -16850,9 +16908,9 @@ window.addEventListener('error', function (e) {
     }
   };
 
-  function inCone(g, p, x, y, radius, range, cosine, z) {
+  function inCone(g, p, x, y, radius, range, cosine, z, facingX, facingY) {
     var dx=x-p.x, dy=y-p.y, length=Math.hypot(dx,dy);
-    if (length-radius > range || (length > radius && (dx*p.dx+dy*p.dy)/length < cosine)) return false;
+    if (length-radius > range || (length > radius && (dx*(facingX === undefined ? p.dx : facingX)+dy*(facingY === undefined ? p.dy : facingY))/length < cosine)) return false;
     return g.world.los(p.x,p.y,x,y) && (z === undefined || Math.abs(z-p.z-15) < 25+radius);
   }
   function drawFan(g, p, a, b, r, z, color, w, t, segments) {
@@ -16898,35 +16956,84 @@ window.addEventListener('error', function (e) {
     return { k:contact, distance:best };
   }
 
-  function sword(g,p,st,slot) {
-    var combo=p.saberCombo[slot];
-    var stage=combo && g.time < combo.until ? (combo.stage+1)%3 : 0;
-    p.saberCombo[slot]={stage:stage,until:g.time+0.62};
-    p.saberPoseT=0.23; p.saberPoseSide=stage===1 ? -1 : 1; p.recoil=0.28;
-    var sweep=stage===2, radius=st.range+(sweep ? 13 : 0)+(p.mech==='saber' && p.driveT>0 ? 10 : 0);
-    var spread=sweep ? 1.2 : 0.85, color=sweep ? 0xfff1bf : st.color, z=p.z+p.model.legH+6;
-    drawFan(g,p,-spread,spread,radius,z,color,sweep ? 2 : 1,0.18,12);
-    var connected=false;
-    for (var i=0; i<g.kaiju.length; i++) {
-      var k=g.kaiju[i];
-      if (!g.hittable(k) || !inCone(g,p,k.x,k.y,k.r,radius,Math.cos(spread),k.z+k.def.h/2)) continue;
-      connected=!!g.hitKaiju(k,st.dmg*(sweep ? 1.65 : 1),{canCrit:true,kx:p.dx,ky:p.dy,knock:sweep ? 137 : st.knock}) || connected;
-      g.sparks(k.x,k.y,k.z+k.def.h/2,sweep ? 8 : 4,color);
-    }
-    if (connected) g.shake=Math.max(g.shake,sweep ? 4 : 1.5);
-    if (sweep) {
-      for (var j=0; j<g.shots.length; j++) {
-        var s=g.shots[j];
-        if (!s.foe || s.dead || s.lob || s.vx*p.dx+s.vy*p.dy >= 0 ||
-            !inCone(g,p,s.x,s.y,s.r,radius,Math.cos(spread),s.z)) continue;
-        s.foe=false; s.hit={}; s.pierce=0; s.knock=48; s.color=color;
-        s.vx=p.dx*285; s.vy=p.dy*285; s.life=0.8;
-        g.sparks(s.x,s.y,s.z,6,color);
-        label(g,s.x,s.y,s.z,'弹反',color);
+  function beginSword(g,p,st,slot) {
+    var combo = p.saberCombo[slot];
+    var stage = combo && g.time < combo.until ? (combo.stage+1)%3 : 0;
+    p.saberCombo[slot] = {stage:stage,until:g.time+.62};
+    if (stage === 2) p.cd[slot] *= 1.22;
+    p.saberSwing = { stage:stage, slot:slot, yaw:p.aimYaw, time:g.time,
+      duration:p.cd[slot]*.94, contact:stage === 2 ? .47 : .43, progress:0,
+      color:stage === 2 ? 0xfff1bf : st.color, stats:st, struck:false,
+      edge:[0,0,0], previous:[0,0,0], tracking:false };
+    p.recoil = 0;
+  }
+
+  G.cancelSword = function (p) {
+    p.saberSwing = null;
+    p.pose.sword = null;
+  };
+
+  G.updateSword = function (p) {
+    var swing = p.saberSwing;
+    if (!swing) return;
+    swing.progress = (this.time-swing.time)/swing.duration;
+    if (swing.progress >= 1) { this.cancelSword(p); return; }
+    p.pose.sword = swing;
+    // Sample the real blade edge on logic ticks so missed render frames keep the same trail.
+    var m = p.model, wide = swing.stage === 2, u = swing.progress;
+    if (m.sword && u >= (wide ? .23 : .18) && u <= (wide ? .78 : .74)) {
+      var tip = swing.edge, prev = swing.previous;
+      m.root.at(p.x,p.y,p.z).rotate(p.legYaw,0,0);
+      p.def.animate(m,p.pose,this.time);
+      m.root.updateWorld();
+      m.sword.toWorld(3,-16,6,tip);
+      if (swing.tracking && Math.hypot(tip[0]-prev[0],tip[1]-prev[1],tip[2]-prev[2]) < 48 &&
+          this.world.los(p.x,p.y,tip[0],tip[1])) {
+        beam(this,prev[0],prev[1],prev[2],tip[0],tip[1],tip[2],swing.color,2,wide ? .13 : .085,true);
+        beam(this,prev[0],prev[1],prev[2]-2,tip[0],tip[1],tip[2]-2,SS.mul(swing.color,.74),1,wide ? .11 : .072,true);
+        if (wide) beam(this,prev[0],prev[1],prev[2]+2,tip[0],tip[1],tip[2]+2,0xffbd6d,1,.09,true);
       }
-      p.cd[slot] *= 1.22;
+      prev[0] = tip[0]; prev[1] = tip[1]; prev[2] = tip[2];
+      swing.tracking = true;
     }
-    g.sfx(connected || sweep ? 'wallhit' : 'dash');
+    if (!swing.struck && u >= swing.contact) {
+      swing.struck = true;
+      swordContact(this,p,swing);
+    }
+  };
+
+  function swordContact(g,p,swing) {
+    var st = swing.stats, sweep = swing.stage === 2;
+    var dx = Math.sin(swing.yaw), dy = -Math.cos(swing.yaw);
+    var radius = st.range+(sweep ? 13 : 0)+(p.mech === 'saber' && p.driveT > 0 ? 10 : 0);
+    var cosine = Math.cos(sweep ? 1.2 : .85), color = swing.color, connected = false;
+    g.sfx(sweep ? 'swordSweep' : 'swordCut');
+    for (var i=0; i<g.kaiju.length; i++) {
+      var k = g.kaiju[i], z = k.z+k.def.h/2;
+      if (!g.hittable(k) || !inCone(g,p,k.x,k.y,k.r,radius,cosine,z,dx,dy)) continue;
+      connected = !!g.hitKaiju(k,st.dmg*(sweep ? 1.65 : 1),
+        {canCrit:true,kx:dx,ky:dy,knock:sweep ? 137 : st.knock}) || connected;
+      g.sparks(k.x,k.y,z,sweep ? 11 : 6,color);
+    }
+    if (connected) {
+      g.sfx('wallhit');
+      g.shake = Math.max(g.shake,sweep ? 4 : 1.5);
+    }
+    if (!sweep) return;
+    for (var j=0; j<g.shots.length; j++) {
+      var s = g.shots[j];
+      if (!s.foe || s.dead || s.lob || s.vx*dx+s.vy*dy >= 0 ||
+          !inCone(g,p,s.x,s.y,s.r,radius,cosine,s.z,dx,dy)) continue;
+      s.foe = false; s.hit = {}; s.pierce = 0; s.knock = 48; s.color = color;
+      s.vx = dx*285; s.vy = dy*285; s.life = .8;
+      if (s.fieldRound && s.node) {
+        g.st.remove(s.node);
+        s.node = null;
+      }
+      g.sparks(s.x,s.y,s.z,9,color);
+      label(g,s.x,s.y,s.z,'弹反',color);
+      g.sfx('shieldhit');
+    }
   }
 
   function pulse(g,p,st) {
@@ -17015,7 +17122,7 @@ window.addEventListener('error', function (e) {
   }
 
   G.fireStrider = function (p,st,slot) {
-    if (st.kind==='saber') sword(this,p,st,slot);
+    if (st.kind==='saber') beginSword(this,p,st,slot);
     else if (st.kind==='sonic' || st.kind==='impact') pulse(this,p,st);
     else ranged(this,p,st,slot);
   };
