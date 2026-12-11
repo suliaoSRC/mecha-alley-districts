@@ -24430,10 +24430,10 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     var site=mission && !mission.complete && mission.position || (g.duty && !g.duty.entry.done && g.dutySite());
     if(site) mark(site.x,site.y,C.ok,3,true);
     g.kaiju.forEach(function(k){if(!k.dead) mark(k.x,k.y,k.boss?0xe497e1:0xec896e,k.boss?3:1,k.boss);});
-    mark(p.x,p.y,C.cyan,3,false);
     var labels=[['本机',C.cyan],['任务点',C.ok],['营业商店',C.gold],['敌人',0xec896e],['首领',0xe497e1]];
     var valve=w.dcfg.id==='exp17b' && MA.lockValveSite(w);
-    if(valve){mark(valve.x,valve.y,0x9be4ab,2,true);labels.push(['旁通闸',0x9be4ab]);}
+    if(valve){mark(valve.x,valve.y,0x9be4ab,5,true);labels.push(['旁通闸',0x9be4ab]);}
+    mark(p.x,p.y,C.cyan,3,false);
     labels.forEach(function(row,i){ui.rect(369,39+i*18,5,5,row[1]);ui.txt(row[0],380,36+i*18,C.text);});
     if(city) {
       var edge=valve?149:131;
