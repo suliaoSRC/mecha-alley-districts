@@ -14,6 +14,10 @@
   #frame canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; image-rendering: crisp-edges; image-rendering: pixelated; display: block; }
   #stage { cursor: none; touch-action: none; }
   #ui { pointer-events: none; }
+  #region-search { position:absolute; top:3px; left:142px; width:220px; height:23px; box-sizing:border-box; padding:2px 6px;
+    font:12px/1.2 "Microsoft YaHei","PingFang SC",sans-serif; background:#1b2634; border:1px solid #697789; border-radius:0; color:#e3e7e0; user-select:text; touch-action:manipulation; }
+  #region-search:focus { outline:1px solid #e5bb75; }
+  #region-search::placeholder { color:#b2b9c6; }
   #view { position:absolute; inset:0; }
   #touch-deck, #rotate-tip { display:none; }
   #app.touch {
@@ -16258,17 +16262,57 @@ window.addEventListener('error', function (e) {
     var streetShop = roadside === true && run.reliefId && this.state === 'reward' && run.alley % MA.ALLEYS === 1;
     if ((!streetShop && (!this.fly || this.fly.phase !== 'cruise')) || this.shop || local.friendly >= 3) return false;
     if (streetShop) this.state = 'shop';
-    this.shop = { offers: [], repairCost: 0, rerollCost: 10, repairs: 0, rerolls: 0, black: lost >= 2, lost: lost, bonus: local.gift,
+    this.shop = { offers: [], selected:0, reserved:null, repairCost: 0, rerollCost: 10, repairs: 0, rerolls: 0, black: lost >= 2, lost: lost, bonus: local.gift,
       faults: local.friendly, markup: lost >= 2 ? 1.3 : local.friendly === 2 ? 1.25 : 1, free: !lost && !local.friendly, district: d };
     this.shop.rerollCost = this.price(10);
     this.stockShop();
     return true;
   };
   Game.prototype.price = function (c) { return Math.max(1, Math.round(c * (1 - 0.15 * (this.player.bargain || 0)) * (this.shop && this.shop.markup || 1))); };
+  Game.prototype.shopOfferReason = function (o) {
+    if (!this.canFit(o)) return '当前配置不适配';
+    if (o.type==='heal' && this.player.hp>=this.player.maxHp) return '装甲已满';
+    if (o.type==='mod' && (this.player.modules[o.id]||0)>=MA.modules[o.id].max) return '模块已满级';
+    if (o.type==='item' && this.run.items.filter(function(id){return id===o.id;}).length >= (MA.items[o.id].max||1)) return '已达持有上限';
+    return '';
+  };
+  Game.prototype.reserveStock = function (index) {
+    var s=this.shop, it=s && s.offers[index];
+    if (!it || it.sold || s.black || s.rerolls>=2) return false;
+    s.reserved=s.reserved===it ? null : it; return true;
+  };
   Game.prototype.stockShop = function () {
-    var s = this.shop, off = this.rollOffer(s.black ? 1 : 3), i;
-    s.offers = [];
-    for (i = 0; i < off.length; i++) s.offers.push({ o: off[i], cost: this.price(this.offerCost(off[i])), sold: false });
+    var s=this.shop, n=s.black?1:3, previous=s.offers, pinned=previous.indexOf(s.reserved);
+    var stock=new Array(n), self=this, used=new Set(), old=new Set();
+    function key(o){return [o.type,o.type==='up'?o.slot:'',o.id||''].join('/');}
+    previous.forEach(function(it){old.add(key(it.o));});
+    if(pinned>=0){stock[pinned]=s.reserved;used.add(key(s.reserved.o));}
+    var random=this.rollOffer(n);
+    var upgrades=SLOTS.filter(function(slot){return self.run.slots[slot] && self.run.slots[slot].lv<5;}).map(function(slot){
+      var cur=self.run.slots[slot];return {type:'up',slot:slot,id:cur.id,lv:cur.lv+1};
+    });
+    if(upgrades.length){var start=Math.floor(this.rnd()*upgrades.length);upgrades=upgrades.slice(start).concat(upgrades.slice(0,start));}
+    function put(i,o) {
+      stock[i]={o:o,cost:self.price(self.offerCost(o)),sold:false};used.add(key(o));
+    }
+    function available(o){return o && !used.has(key(o)) && !self.shopOfferReason(o);}
+    for(var i=0;i<n;i++){
+      if(stock[i]) continue;
+      var candidates=i===1?upgrades.concat(random):i===2?[this.workshopRelic()].concat(random):random;
+      var offer=candidates.find(function(o){return available(o)&&!old.has(key(o));});
+      for(var t=0;!offer&&t<12;t++){
+        var extra=this.rollOffer(1)[0];
+        if(available(extra)&&!old.has(key(extra)))offer=extra;
+      }
+      if(!offer)offer=candidates.find(available)||upgrades.find(available);
+      if(!offer){
+        var slot='main', level=self.run.slots[slot].lv;
+        offer=Object.keys(self.slotTable(slot)).map(function(id){return {type:'part',slot:slot,id:id,lv:level};}).find(available);
+      }
+      if(offer)put(i,offer);
+    }
+    s.offers=stock.filter(Boolean);
+    s.selected=Math.min(s.selected,Math.max(0,s.offers.length-1));
     if (s.free && s.offers.length) { s.offers[0].cost = 0; s.free = false; }
     s.repairCost = this.price(22 + s.repairs * 10);
   };
@@ -16277,14 +16321,14 @@ window.addEventListener('error', function (e) {
     if (!s || (this.state !== 'fly' && this.state !== 'shop')) return false;
     it = what === 'offer' ? s.offers[i] : null;
     cost = what === 'repair' ? s.repairCost : what === 'reroll' ? s.rerollCost : it ? it.cost : -1;
-    if (cost < 0 || run.scrap < cost || (it && (it.sold || !this.canFit(it.o)))) { this.sfx('deny'); return false; }
+    if (cost < 0 || run.scrap < cost || (it && (it.sold || this.shopOfferReason(it.o)))) { this.sfx('deny'); return false; }
     if (what === 'repair') {
       if (p.hp >= p.maxHp) { this.sfx('deny'); return false; }
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.4); s.repairs++; s.repairCost = this.price(22 + s.repairs * 10);
     } else if (what === 'reroll') {
       if (s.rerolls >= 2) { this.sfx('deny'); return false; }
       s.rerolls++; this.stockShop();
-    } else { it.sold = true; this.applyOffer(it.o); }
+    } else { it.sold = true; if(s.reserved===it)s.reserved=null; this.applyOffer(it.o); }
     run.scrap -= cost; this.sfx('buy');
     return true;
   };
@@ -20919,13 +20963,19 @@ window.addEventListener('error', function (e) {
         break;
       case 'shop':
         s = G.shop;
+        if (!s) break;
         if (p[1] === 'offer') {
-          var stock = s && s.offers[+p[2]];
-          if (G.buy('offer', +p[2])) this.focus = null;
-          else this.deny(stock && stock.sold ? '已售出' : stock && !G.canFit(stock.o) ? '当前配置不适配' : '零件不足');
+          if(s.offers[+p[2]]){s.selected=+p[2];s.detailPage=0;this.sfx('ui_move');}
+        } else if (p[1] === 'buy') {
+          var stock=s.offers[s.selected];
+          if(stock && !G.buy('offer',s.selected))this.deny(stock.sold?'已售出':G.shopOfferReason(stock.o)||'零件不足');
+        } else if(p[1]==='reserve'){
+          if(G.reserveStock(s.selected))this.sfx('ui_move');
+        } else if(p[1]==='details'){
+          s.detailPage=(s.detailPage||0)+1;this.sfx('ui_move');
         }
         else if (p[1] === 'repair') { if (!G.buy('repair')) this.deny(G.player.hp >= G.player.maxHp ? '装甲已满' : '零件不足'); }
-        else if (p[1] === 'reroll') { if (G.buy('reroll')) this.focus = null; else this.deny(s && s.rerolls >= 2 ? '本层已重随过两次' : '零件不足'); }
+        else if (p[1] === 'reroll') { if (G.buy('reroll')) {s.detailPage=0;this.want='shop:offer:'+s.selected;} else this.deny(s.rerolls >= 2 ? '本店换货次数用完' : '零件不足'); }
         else if (p[1] === 'leave') { this.sfx('ui_ok'); G.leaveShop(); this.focus = null; }
         break;
       case 's':
@@ -21779,27 +21829,60 @@ window.addEventListener('error', function (e) {
   };
 
   // ---------- 飞行途中的商店 ----------
-  UI.prototype.shop = function () {
-    var G = this.G, s = G.shop, run = G.run, i, n = s.offers.length, cw = 141, gap = 8, x0 = (VW - n * cw - (n - 1) * gap) >> 1, y = 199, sp;
-    if (!s) return;
-    this.dim(0.62);
-    this.ctxt(s.black ? '废墟黑市' : run.reliefId ? '街口补给站' : '机库商店', 240, 14, s.black ? P.redL : C.hi, { outline: OUT });
-    var terms = s.black ? '商铺全毁 · 仅剩一件黑市库存，价格 ×1.3' : s.faults >= 2 ? '误拆两栋 · 本区加价25%，撤销商铺谢礼' :
-      s.faults === 1 ? '误拆一栋 · 首件照价' + (s.bonus ? '，商铺谢礼减半至 +' + s.bonus : '') :
-      !s.lost ? (s.bonus ? '商铺完好 · 谢礼 +' + s.bonus + '，首件免费' : '商铺完好 · 首件免费') : '商铺受损 · 店主带来了剩余库存';
-    this.ctxt(terms, 240, 30, s.black || s.faults >= 2 ? C.bad : !s.lost && !s.faults ? C.ok : C.dim, { outline: OUT });
-    sp = this.smallIcon('gear');
-    if (sp) MA.gfx.drawSprite(this.buf, VW, VH, sp, 451 - this.tw(String(run.scrap), { font: 'pix' }) - sp.w, 15, { outline: OUT });
-    this.txt(String(run.scrap), 456, 16, C.gold, { font: 'pix', align: 'r', outline: OUT });
-    for (i = 0; i < n; i++) {
-      var it = s.offers[i], inf = this.offerInfo(it.o, it.sold);
-      inf.incompatible = !G.canFit(it.o);
-      this.card('shop:offer:' + i, x0 + i * (cw + gap), 46, cw, 146, inf, i, it, it.cost, run.scrap >= it.cost);
+  function shopComparison(g,o) {
+    var p=g.player, cur=g.run.slots[o.slot];
+    if(o.type==='part') return (cur?'换下 '+g.slotTable(o.slot)[cur.id].name+' · 保留 Lv'+cur.lv:'装入空槽 · Lv1');
+    if(o.type==='up') return '装备等级  Lv'+(o.lv-1)+' → Lv'+o.lv;
+    if(o.type==='mod') {var lv=p.modules[o.id]||0;return '模块等级  '+lv+' → '+(lv+1)+' / '+MA.modules[o.id].max;}
+    if(o.type==='item') {
+      var count=g.run.items.filter(function(id){return id===o.id;}).length;
+      return '本局持有  '+count+' → '+(count+1)+' / '+(MA.items[o.id].max||1);
     }
-    this.item('shop:repair', 20, y, 104, 30, '修理装甲', G.player.hp >= G.player.maxHp ? '装甲已满' : '修复 40% 装甲', s.repairCost, run.scrap >= s.repairCost && G.player.hp < G.player.maxHp);
-    this.item('shop:reroll', 132, y, 104, 30, '重随货架', s.rerolls >= 2 ? '已用完' : '已用 ' + s.rerolls + ' / 2 次', s.rerolls >= 2 ? null : s.rerollCost, run.scrap >= s.rerollCost && s.rerolls < 2);
-    this.button('shop:leave', 356, y, 104, 30, '出发 ▸', { bg: 0x2a3a22 });
-    this.ctxt('方向键选择 · 回车购买 · ESC 出发', 240, 238, C.faint, { outline: OUT });
+    return '装甲  '+Math.ceil(p.hp)+' → '+Math.ceil(Math.min(p.maxHp,p.hp+p.maxHp*.35))+' / '+Math.ceil(p.maxHp);
+  }
+  UI.prototype.shop = function () {
+    var G=this.G, s=G.shop, run=G.run, p=G.player, cash=run.scrap;
+    var chosen=s.offers[s.selected], self=this;
+    this.dim(.65);this.panel(5,4,470,262);
+    this.rect(13,12,3,13,C.hi);
+    this.txt(s.black?'废墟黑市':run.reliefId?'街口补给站':'机库商店',22,12,C.text);
+    this.txt('零件  '+cash,460,12,C.gold,{align:'r'});
+    var terms=s.black?'黑市仅供一件 · 加价 30%':s.faults>=2?'误拆两栋 · 加价 25%':s.faults===1?'误拆一栋 · 取消免单':s.lost?'商铺受损':'商铺完好';
+    if(s.offers.some(function(it){return it.cost===0&&!it.sold;})) terms+=' · 有一件免费货';
+    if(s.bonus) terms+=' · 已收谢礼 +'+s.bonus;
+    this.txt(terms,14,30,s.black||s.faults>=2?C.bad:C.dim);
+    s.offers.forEach(function(it,i){
+      var inf=self.offerInfo(it.o,it.sold), id='shop:offer:'+i, y=49+i*52, active=chosen===it;
+      self.rect(12,y,168,48,active?0x343334:C.panelHi);self.frame(12,y,168,48,active?C.hi:self.isOn(id)?C.text:C.line);
+      self.previewMech(inf.icon,34,y+35,32,28);
+      self.txt(inf.name,55,y+6,it.sold?C.dim:C.text);
+      var label=it.sold?'已售出':it.cost?it.cost+' 零件':'免费领取';
+      self.txt(label,55,y+26,it.sold?C.faint:it.cost>cash?C.bad:C.gold);
+      if(s.reserved===it)self.txt('已留',171,y+26,C.cyan,{align:'r'});
+      self.hot_(12,y,168,48,id);
+    });
+    this.rect(187,49,280,153,C.panel);this.frame(187,49,280,153,C.lineHi);
+    if(chosen){
+      var o=chosen.o, inf=this.offerInfo(o,chosen.sold), reason=chosen.sold?'已售出':G.shopOfferReason(o);
+      this.txt(inf.name,197,56,C.text);
+      this.txt(inf.tag,457,74,inf.color,{align:'r'});
+      this.rect(197,89,260,1,C.line);
+      var lines=MA.text.wrap(inf.desc,257,{strict:true});
+      var pages=Math.ceil(lines.length/3), page=(s.detailPage||0)%Math.max(1,pages);
+      lines.slice(page*3,page*3+3).forEach(function(line,i){self.txt(line,197,96+i*13,C.text);});
+      if(pages>1)this.button('shop:details',376,136,81,16,'说明 '+(page+1)+'/'+pages);
+      this.txt(reason || shopComparison(G,o),197,153,reason?C.dim:C.cyan);
+      if(!reason && chosen.cost>cash) reason='还差 '+(chosen.cost-cash)+' 零件';
+      var label=reason||(chosen.cost?'购买 · '+chosen.cost:'免费领取');
+      if(reason)this.ctxt(label,386,181,C.dim);
+      else this.button('shop:buy',314,175,143,23,label,{bg:0x284d47,fg:C.text});
+      if(!chosen.sold&&!s.black&&s.rerolls<2) this.button('shop:reserve',197,175,106,23,s.reserved===chosen?'取消留货':'留到换货后');
+    }
+    var hp=Math.ceil(p.hp), full=Math.ceil(p.maxHp), after=Math.ceil(Math.min(p.maxHp,p.hp+p.maxHp*.4));
+    var repairable=p.hp<p.maxHp;
+    this.item('shop:repair',12,211,168,37,'修理装甲',repairable?'装甲 '+hp+' → '+after+' / '+full:'装甲已满 '+full,repairable?s.repairCost:null,cash>=s.repairCost);
+    this.item('shop:reroll',187,211,145,37,'更换货架',s.rerolls>=2?'本店次数用完':(s.reserved?'保留一件 · ':'剩余 ')+(2-s.rerolls)+' 次',s.rerolls<2?s.rerollCost:null,cash>=s.rerollCost);
+    this.button('shop:leave',344,211,123,37,run.reliefId?'进入首领巷':'继续降落',{bg:0x30412c});
   };
   UI.prototype.item = function (id, x, y, w, h, title, sub, cost, afford) {
     var on = this.isOn(id);
@@ -23799,7 +23882,7 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     }
     frame.addEventListener('pointerdown',function(e){
       var p=point(e);
-      if(!ui.mapContext||ui.localChart||drag||e.button!==0||!inside(p)) return;
+      if(!ui.mapContext||ui.mapDirectory||ui.localChart||drag||e.button!==0||!inside(p)) return;
       drag={id:e.pointerId,x:p.x,y:p.y,start:ui.mapOffset,moved:false};
       frame.setPointerCapture(e.pointerId); e.preventDefault();e.stopImmediatePropagation();
     },true);
@@ -23816,7 +23899,7 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     });
     frame.addEventListener('lostpointercapture',function(e){if(drag&&drag.id===e.pointerId)drag=null;});
     frame.addEventListener('wheel',function(e){
-      if(!ui.mapContext||ui.localChart||!inside(point(e)))return;
+      if(!ui.mapContext||ui.mapDirectory||ui.localChart||!inside(point(e)))return;
       e.preventDefault();
       var delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
       if (ui.mapOverview) {
@@ -23835,6 +23918,7 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
   }
   U.mapKey = function (key) {
     if (key==='v' && this.mapContext==='pause') {this.act('map:local'); return true;}
+    if(this.mapDirectory) return this.directoryKey(key);
     if (this.localChart) {
       if (key==='Escape'||key==='Tab'||key==='Backspace') this.act('map:back');
       else if (key==='Enter'||key===' ') this.act(this.focus==='map:back'?'map:back':'map:local');
@@ -23882,6 +23966,9 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
       this.resumeAfterMap = !g.paused; g.paused = true;
     } else return;
     this.mapContext = context; this.mapOverview = true; this.selectMapNode(inspect,true);
+    this.regionFilter='all';this.regionQuery='';this.regionPage=0;
+    if(context==='pause' && !g.world.scenePending) {this.localChart=MA.streetChart(g.world);this.focus=this.want='map:back';}
+    else this.showDirectory(true);
     installMapPointer(this);
     this.confirm = null; this.toastT = 0; this.sfx('ui_ok');
   };
@@ -23890,6 +23977,7 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     if (context === 'flight' && g.fly) g.fly.mapOpen = false;
     if (context === 'pause' && this.resumeAfterMap) g.paused = false;
     this.resumeAfterMap = false; this.mapContext = null; this.mapInspect = null; this.localChart = null;
+    this.hideDirectory();
     this.focus = this.want = context === 'flight' ? 'flight:map' : context === 'hangar' ? 'route:open' : 'p:map';
   };
   U.mapNodeState = function (id) {
@@ -23910,7 +23998,16 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
   };
   U.mapAction = function (id) {
     var g = this.G, ctx = this.mapContext, choice = this.mapInspect;
+    if(this.mapDirectory && document.activeElement===this.regionSearch) this.regionSearch.blur();
+    if(this.mapDirectory && this.directoryAction(id)) return;
+    if(id==='map:directory'){this.showDirectory(false);this.sfx('ui_move');return;}
+    if(id==='map:atlas'){
+      this.hideDirectory();this.localChart=null;this.mapOverview=true;
+      this.selectMapNode(choice,true);this.sfx('ui_move');return;
+    }
+    if(this.mapDirectory && id==='map:confirm' && !this.regionRows.length) return;
     if (id==='map:local' && ctx==='pause') {
+      this.hideDirectory();this.mapOverview=true;
       this.localChart = this.localChart ? null : MA.streetChart(g.world);
       this.focus = this.want = 'map:local'; this.sfx('ui_move');
     } else if (id.indexOf('map:node:') === 0) {
@@ -23936,6 +24033,160 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     } else if (ctx === 'flight' && id === 'map:confirm' && this.mapCanChoose(choice)) {
       if (!g.setFlightDestination(choice)) return;
       this.closeRouteMap(); this.sfx('ui_ok');
+    }
+  };
+})(window.MA);
+
+
+// ======== district-directory.js ========
+/* Region selection uses the same registry, relief kit and captured streets as the atlas. */
+(function (MA) {
+  'use strict';
+  var U=MA.UI.prototype, pageSize=6;
+  var filters=[['all','全部'],['city','城区'],['field','野外'],['new','未通关']];
+  var records;
+  function regions() {
+    if(records) return records;
+    records=[];
+    MA.campaign.stops.forEach(function(stop,leg){
+      stop.forEach(function(di){
+        var d=MA.districts[di], city=MA.expeditionCities.districts[d.id], boss=MA.bosses[d.boss];
+        var name=city?city.name:d.name;
+        var names=[name,d.name,boss.name,d.id,'第'+(leg+1)+'站'];
+        var streets=[];
+        for(var street=0;street<MA.ALLEYS;street++) streets.push(city?city.routes[street]:MA.streetPlanName(d.id,street));
+        records.push({id:d.id,di:di,leg:leg,name:name,boss:boss.name,city:!!city||!d.biome,streets:streets,search:names.concat(streets).join(' ').toLowerCase()});
+      });
+    });
+    return records;
+  }
+  function searchBox(ui) {
+    if(ui.regionSearch) return ui.regionSearch;
+    var el=document.createElement('input');
+    el.id='region-search'; el.type='search'; el.placeholder='搜地区、街道或首领'; el.autocomplete='off';
+    el.setAttribute('aria-label','搜索地区、街道或首领'); el.setAttribute('enterkeyhint','done');
+    document.getElementById('frame').appendChild(el);
+    ['pointerdown','pointermove','pointerup'].forEach(function(type){
+      el.addEventListener(type,function(e){e.stopPropagation();});
+    });
+    el.addEventListener('input',function(){ui.regionQuery=el.value;ui.refreshDirectory(null,0);});
+    el.addEventListener('keydown',function(e){
+      e.stopPropagation();
+      if(!e.isComposing && e.keyCode!==229 && (e.key==='Enter'||e.key==='Escape'||e.key==='Tab')){
+        e.preventDefault(); el.blur(); ui.usingKeys=true;
+      }
+    });
+    ui.regionSearch=el; return el;
+  }
+  U.refreshDirectory=function(preferred,page){
+    var self=this, flight=this.mapContext==='flight', filter=this.regionFilter, words=this.regionQuery.trim().toLowerCase().split(/\s+/);
+    var rows=regions().filter(function(r){
+      if(flight) return self.mapCanChoose(r.id);
+      if(filter==='city'&&!r.city || filter==='field'&&r.city || filter==='new'&&self.G.meta.mail[r.id]) return false;
+      return words.every(function(word){return r.search.includes(word);});
+    });
+    this.regionRows=rows;
+    var idx=rows.findIndex(function(r){return r.id===preferred;});
+    this.regionPage=idx>=0?Math.floor(idx/pageSize):Math.max(0,Math.min(page||0,Math.ceil(rows.length/pageSize)-1));
+    var current=rows[idx>=0?idx:this.regionPage*pageSize];
+    if(current) this.selectMapNode(current.id,true);
+    else this.focus=this.want='map:reset';
+  };
+  U.showDirectory=function(reset) {
+    this.localChart=null; this.mapDirectory=true;
+    if(reset){this.regionQuery='';this.regionFilter='all';}
+    var el=searchBox(this);
+    el.hidden=this.mapContext==='flight';el.value=this.regionQuery||'';
+    this.refreshDirectory(this.mapInspect,this.regionPage);
+  };
+  U.hideDirectory=function(){
+    this.mapDirectory=false;
+    if(this.regionSearch){this.regionSearch.blur();this.regionSearch.hidden=true;}
+  };
+  U.directoryKey=function(key){
+    if(key==='/' && this.mapContext!=='flight'){this.regionSearch.focus();return true;}
+    if(key==='Escape'||key==='Tab'||key==='Backspace'){this.act('map:back');return true;}
+    if(key==='Home'||key==='End'||key==='PageDown'||key==='PageUp'){
+      var page=key==='Home'?0:key==='End'?this.regionRows.length:this.regionPage+(key==='PageDown'?1:-1);
+      this.refreshDirectory(null,page);this.usingKeys=true;return true;
+    }
+    if(key==='z'){this.act('map:atlas');return true;}
+    var dir=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].indexOf(key);
+    if(dir<0) dir=['w','s','a','d'].indexOf(key);
+    if(dir>=0){
+      this.nav(dir);
+      if((this.focus||'').startsWith('map:node:')) this.selectMapNode(this.focus.slice(9),false);
+    }else if(key==='Enter'||key===' '){
+      var id=this.focus||'';
+      if(id.startsWith('map:node:')) this.selectMapNode(id.slice(9),false);
+      this.act(id.startsWith('map:node:')&&this.mapCanChoose(this.mapInspect)?'map:confirm':id);
+    }
+    return true;
+  };
+  U.directoryAction=function(id){
+    if(id==='map:reset'){
+      this.regionFilter='all';this.regionQuery='';this.regionSearch.value='';this.refreshDirectory(null,0);
+    }else if(id.startsWith('map:filter:')){
+      this.regionFilter=id.slice(11);this.refreshDirectory(this.mapInspect,0);
+    }else if(id==='map:prev'||id==='map:next'){
+      this.refreshDirectory(null,this.regionPage+(id==='map:next'?1:-1));
+    }else return false;
+    this.sfx('ui_move');return true;
+  };
+  U.drawDirectory=function(C){
+    var flight=this.mapContext==='flight', leg=flight?Math.floor(this.G.fly.next/MA.ALLEYS):0;
+    var rows=this.regionRows, n=rows.length, pages=Math.ceil(n/pageSize), self=this;
+    this.rect(7,7,3,14,C.hi);
+    this.txt(flight?'选择下一站':'地区目录',16,8,C.text);
+    this.button('map:atlas',378,3,93,23,'全程航图');
+    if(flight){
+      this.txt('第 '+(leg+1)+' 站 · '+n+' 个着陆区',132,9,C.cyan);
+    }else{
+      filters.forEach(function(f,i){self.tabBtn('map:filter:'+f[0],8+i*53,33,49,20,f[1],self.regionFilter===f[0]);});
+      this.txt(n+' 区',226,37,C.dim);
+      if(this.regionPage>0) this.button('map:prev',286,31,58,23,'上一页');
+      this.ctxt((pages?this.regionPage+1:0)+'/'+pages,367,37,C.dim);
+      if(this.regionPage+1<pages) this.button('map:next',393,31,78,23,'下一页');
+    }
+    var pageRows=rows.slice(this.regionPage*pageSize,(this.regionPage+1)*pageSize);
+    var shortlist=!flight&&pageRows.length<=2, single=shortlist&&pageRows.length===1;
+    pageRows.forEach(function(r,i){
+      var x=8+(i%2)*234, width=single?463:229, h=flight?70:shortlist?82:pageRows.length<=4?62:42;
+      var y=(flight?(n<=2?70:35):57)+Math.floor(i/2)*(h+3);
+      var id='map:node:'+r.id, selected=r.id===self.mapInspect, ink=selected?C.hi:C.lineHi;
+      self.rect(x,y,width,h,selected?0x313235:0x202a37);self.frame(x,y,width,h,selected?ink:C.line);
+      var iw=single?128:h>=60?77:58, ih=single?71:h>=60?44:33, iy=y+Math.floor((h-ih)/2);
+      self.drawDistrictPhoto(r.id,x+4,iy,iw,ih);
+      if(!flight && self.G.meta.mail[r.id]) {
+        self.rect(x+4,iy+ih-13,28,13,0x233b3a);self.txt('通关',x+6,iy+ih-13,C.cyan);
+      }
+      var tx=x+iw+10;
+      var textY=flight?7:shortlist?11:h>=60?13:5;
+      self.txt(r.name,tx,y+textY,selected?C.hi:C.text);
+      if(flight) {
+        var support=MA.campaign.service(r.di);
+        self.txt('支援 · '+support.name,tx,y+25,C.cyan);
+        self.txt(support.desc,tx,y+43,C.dim);
+        if(self.mapNodeState(r.id)==='target')self.txt('航向',x+iw-2,iy+ih-14,C.gold,{align:'r',outline:0x131824});
+      }else {
+        self.txt('第'+(r.leg+1)+'站 · '+r.boss,tx,y+textY+17,C.dim);
+        if(shortlist) self.txt((r.city?'城区':'野外')+' · '+(self.G.meta.mail[r.id]?'已通关':'未通关'),tx,y+textY+36,C.cyan);
+      }
+      if(self.isOn(id)) self.frame(x+1,y+1,width-2,h-2,C.text);
+      self.hot_(x,y,width,h,id);
+    });
+    if(shortlist&&n){
+      var selectedRegion=pageRows.find(function(r){return r.id===self.mapInspect;})||pageRows[0];
+      selectedRegion.streets.forEach(function(name,i){
+        var x=8+i*156;
+        self.rect(x,145,151,42,0x202a37);self.frame(x,145,151,42,C.line);
+        self.txt(['第一巷','第二巷','首领巷'][i],x+6,149,C.dim);
+        self.txt(name,x+6,167,i===2?C.gold:C.text);
+      });
+    }
+    if(!n) {
+      this.ctxt('没有匹配的地区',240,100,C.text);
+      this.button('map:reset',183,129,114,24,'显示全部地区');
     }
   };
 })(window.MA);
@@ -24334,17 +24585,22 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     }
     lines.forEach(function(s,i){ui.txt(s,95,(lines.length>1?220:224)+12*i,C.dim);});
     ui.rect(5,243,470,1,C.line);
-    ui.button('map:back',9,248,79,18,ctx==='flight'?'继续飞行':ctx==='hangar'?'返回机库':'返回');
-    if(ctx==='hangar') ui.button('map:tour',96,248,98,18,'完整巡航');
+    ui.button('map:back',9,246,79,22,ctx==='flight'?'继续飞行':ctx==='hangar'?'返回机库':'返回');
+    if(ctx==='hangar') ui.button('map:tour',96,246,98,22,'完整巡航');
     if(ctx==='pause') ui.button('map:local',104,247,105,20,'本巷战术图');
-    if(ctx!=='flight') ui.txt(ui.mapOverview?(ui.touchMode?'点选地区 · 可放大':'点选地区 · Z 放大'):(ui.touchMode?'拖动航图平移':'拖动 / 滚轮平移'),ctx==='hangar'?209:225,251,C.dim);
-    if(ctx==='flight')ui.txt('点选第'+ordinal(Math.floor(ui.G.fly.next/MA.ALLEYS)+1)+'站地区可更改航向',102,251,C.dim);
-    if(choose&&ctx!=='pause')ui.button('map:confirm',369,248,102,18,ctx==='hangar'?'选择驰援':'确认航向',{bg:0x235468,fg:0xd0f7fa});
+    if(!ui.mapDirectory)ui.button('map:directory',ctx==='pause'?222:ctx==='hangar'?207:101,247,96,21,ctx==='flight'?'下一站选区':'地区目录');
+    if(choose&&ctx!=='pause')ui.button('map:confirm',363,246,108,22,ctx==='hangar'?'选择驰援':'确认航向',{bg:0x235468,fg:0xd0f7fa});
   }
   U.drawRouteMap=function(C){
     if (this.localChart) { this.drawStreetChart(C); return; }
     var offset=Math.round(this.mapOffset||0);
     this.buf.fill(SS.packC(0x121829));
+    if(this.mapDirectory) {
+      this.drawDirectory(C);
+      if(this.regionRows.length) details(this,C);
+      else this.button('map:back',9,246,84,21,'返回');
+      return;
+    }
     if (this.mapOverview) { overview(this,C); details(this,C); return; }
     var first=Math.max(0,Math.floor(offset/STEP)),last=Math.min(groups.length-1,Math.ceil((offset+VIEW)/STEP)-1);
     for(var leg=first;leg<=last;leg++){
@@ -24419,28 +24675,37 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     ui.txt('本巷战术图',471,8,C.dim,{align:'r'});
     ui.frame(left-1,top-1,W+2,H+2,C.lineHi);
     for(var y=0;y<H;y++) ui.buf.set(a.data.subarray(y*W,(y+1)*W),(y+top)*MA.VW+left);
-    function mark(x,y,col,size,hollow) {
-      var sx=Math.round(left+a.x0+x*a.scale), sy=Math.round(top+a.floor-y*a.scale*a.elevation);
-      ui.rect(sx-size-1,sy-size-1,size*2+3,size*2+3,0x16212a);
-      if(hollow) ui.frame(sx-size,sy-size,size*2+1,size*2+1,col);
-      else ui.rect(sx-size,sy-size,size*2+1,size*2+1,col);
+    var symbols={
+      mech:[C.cyan,['  #  ',' ### ','#####',' # # ']],
+      objective:[C.ok,['  #  ',' # # ','#   #',' # # ','  #  ']],
+      shop:[C.gold,['#####',' # # ',' ### ',' # # ']],
+      enemy:[0xec896e,['###','###','###']],
+      boss:[0xe497e1,['#   #','## ##','#####',' ### ']],
+      valve:[0x9be4ab,['#######','#     #','#  #  #','#     #','#######']]
+    };
+    function icon(kind,x,y){
+      var col=symbols[kind][0], rows=symbols[kind][1], x0=x-(rows[0].length>>1), y0=y-(rows.length>>1);
+      ui.rect(x0-1,y0-1,rows[0].length+2,rows.length+2,0x18212b);
+      for(var j=0;j<rows.length;j++)for(var i=0;i<rows[j].length;i++)if(rows[j][i]==='#')ui.rect(x0+i,y0+j,1,1,col);
     }
-    w.blds.forEach(function(b){if(b.shop && !b.dead && !b.closed) mark(b.cx,b.y0-6,C.gold,2,true);});
+    function mark(kind,x,y){icon(kind,Math.round(left+a.x0+x*a.scale),Math.round(top+a.floor-y*a.scale*a.elevation));}
+    w.blds.forEach(function(b){if(b.shop && !b.dead && !b.closed) mark('shop',b.cx,b.y0-6);});
     var mission=g.wave && g.wave.mission;
-    var site=mission && !mission.complete && mission.position || (g.duty && !g.duty.entry.done && g.dutySite());
-    if(site) mark(site.x,site.y,C.ok,3,true);
-    g.kaiju.forEach(function(k){if(!k.dead) mark(k.x,k.y,k.boss?0xe497e1:0xec896e,k.boss?3:1,k.boss);});
-    var labels=[['本机',C.cyan],['任务点',C.ok],['营业商店',C.gold],['敌人',0xec896e],['首领',0xe497e1]];
+    var site=g.duty && !g.duty.entry.done && g.dutySite();
+    if(site)mark('objective',site.x,site.y);
+    if(mission && !mission.complete && mission.position)mark('objective',mission.position.x,mission.position.y);
+    g.kaiju.forEach(function(k){if(!k.dead)mark(k.boss?'boss':'enemy',k.x,k.y);});
+    var labels=[['本机','mech'],['任务点','objective'],['营业商铺','shop'],['敌人','enemy'],['首领','boss']];
     var valve=w.dcfg.id==='exp17b' && MA.lockValveSite(w);
-    if(valve){mark(valve.x,valve.y,0x9be4ab,5,true);labels.push(['旁通闸',0x9be4ab]);}
-    mark(p.x,p.y,C.cyan,3,false);
-    labels.forEach(function(row,i){ui.rect(369,39+i*18,5,5,row[1]);ui.txt(row[0],380,36+i*18,C.text);});
+    if(valve){mark('valve',valve.x,valve.y);labels.push(['旁通闸','valve']);}
+    mark('mech',p.x,p.y);
+    labels.forEach(function(row,i){icon(row[1],372,41+i*18);ui.txt(row[0],382,36+i*18,C.text);});
     if(city) {
       var edge=valve?149:131;
       ui.rect(368,edge,101,1,C.line);
       MA.text.wrap(MA.expeditionCities.hint(city),96,{strict:true}).slice(0,6).forEach(function(line,i){ui.txt(line,369,edge+9+i*13,C.dim);});
     }
-    ui.button('map:back',8,244,90,21,'返回');
+    ui.button('map:back',8,244,90,21,ui.resumeAfterMap?'继续战斗':'返回暂停');
     ui.button('map:local',362,244,110,21,'地区航线图');
   };
 })(window.MA,window.SS);
@@ -24792,6 +25057,7 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     wake();
     var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (k === '/' && ui.mapDirectory && ui.mapContext !== 'flight') e.preventDefault();
     if (k === 'Tab' || k === ' ' || k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') e.preventDefault();
     if (ui && ui.key(k, e)) return;
     if (!e.repeat) {
