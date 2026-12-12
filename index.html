@@ -14,7 +14,7 @@
   #frame canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; image-rendering: crisp-edges; image-rendering: pixelated; display: block; }
   #stage { cursor: none; touch-action: none; }
   #ui { pointer-events: none; }
-  #region-search { position:absolute; top:3px; left:181px; width:188px; height:23px; box-sizing:border-box; padding:2px 6px;
+  #region-search { position:absolute; top:3px; left:284px; width:188px; height:22px; box-sizing:border-box; padding:2px 6px;
     font:12px/1.2 "Microsoft YaHei","PingFang SC",sans-serif; background:#1b2634; border:1px solid #697789; border-radius:0; color:#e3e7e0; user-select:text; touch-action:manipulation; }
   #region-search:focus { outline:1px solid #e5bb75; }
   #region-search::placeholder { color:#b2b9c6; }
@@ -22481,6 +22481,7 @@ window.addEventListener('error', function (e) {
   UI.prototype.act = function (id) {
     var G = this.G, m = G.meta, lo = m.loadout, p = id.split(':'), s;
     if (this.mapContext) { this.mapAction(id); return; }
+    if(id!=='p:quit')this.confirm=null;
     switch (p[0]) {
       case 't':
         this.focus = null; this.sfx('ui_ok');
@@ -22499,7 +22500,6 @@ window.addEventListener('error', function (e) {
         this.sfx('ui_move'); break;
       case 'route':
         if (p[1] === 'open') this.openRouteMap();
-        else if (p[1] === 'variant') { G.routeVariant = ((G.routeVariant||0)+1)%3; this.sfx('ui_move'); }
         break;
       case 'pilot':
         if (MA.pilots[p[1]]) { m.pilot = p[1]; MA.saveMeta(m); this.sfx('ui_ok'); }
@@ -22548,6 +22548,7 @@ window.addEventListener('error', function (e) {
           this.confirm = null; G.paused = false; G.toTitle(); this.screen = 'title'; this.focus = null; this.sfx('ui_back');
         }
         break;
+      case 'tagpage': this.inspectedTag=p[1];this.want='resonance:'+p[1];this.sfx('ui_move');break;
       case 'resonance': this.inspectedTag = p[1]; this.sfx('ui_move'); break;
       case 'workslot': G.selectWorkshopSlot(p[1]); break;
       case 'offerpage':
@@ -22676,7 +22677,7 @@ window.addEventListener('error', function (e) {
     var on = this.isOn(id);
     this.hot_(x, y, w, h, id);
     this.rect(x, y, w, h, sel ? C.hi : on ? C.sel : C.panelHi); this.frame(x, y, w, h, sel ? P.goldL : on ? C.hi : C.line);
-    this.ctxt(label, x + (w >> 1), y + 2, sel ? P.ink : C.text, { outline: sel ? null : OUT });
+    this.ctxt(label, x + (w >> 1), y + ((h-12)>>1), sel ? P.ink : C.text, { outline: sel ? null : OUT });
   };
 
   // ---------- 机库 ----------
@@ -22685,7 +22686,14 @@ window.addEventListener('error', function (e) {
     this.dim(0.6);
     this.panel(12, 10, 456, 250);
     this.txt('机库', 22, 17, C.hi, { outline: OUT });
-    for (i = 0; i < TABS.length; i++) this.tabBtn('tab:' + TABS[i][0], 52 + i * 52, 14, 49, 16, TABS[i][1], this.tab === TABS[i][0]);
+    // Keep the map reachable while changing a loadout. Leave the bottom row for page actions.
+    var tx=52;
+    for(i=0;i<TABS.length;i++){
+      var tab=TABS[i],tw=tab[0]==='crew'?46:37;
+      this.tabBtn('tab:'+tab[0],tx,13,tw,20,tab[1],this.tab===tab[0]); tx+=tw+4;
+    }
+    this.rect(349,15,1,16,C.lineHi);
+    this.button('route:open',357,13,55,20,'地图',{bg:0x204453,fg:C.cyan});
     this.spr(this.smallIcon('core'), 424, 22);
     this.txt(String(m.cores), 452, 19, C.gold, { font: 'pix', align: 'r', outline: OUT });
     if (this.tab === 'mech') this.hangarMech();
@@ -22696,13 +22704,12 @@ window.addEventListener('error', function (e) {
     else if (this.tab === 'paint') this.hangarPaint();
     else if (this.tab === 'base') this.hangarBase();
     else this.hangarCodex();
-    if (this.tab === 'mech') {
-      this.button('crew:open', 22, 232, 125, 18, '换班 · ' + MA.pilots[m.pilot].name);
-      this.button('route:open', 155, 232, 101, 18, '查看地图');
-      this.button('route:variant',262,232,88,18,MA.routeNames[G.routeVariant||0]+' · 切换',{fg:G.routeVariant?C.gold:C.cyan});
+    if(this.tab==='mech'){
+      var area=MA.districts.find(function(d){return d.id===this.reliefId;},this);
+      this.txt(MA.pilots[m.pilot].name+'  /  '+MA.routeNames[G.routeVariant||0]+' · '+(area?area.name+' 驰援':'全程巡航'),22,235,C.cyan);
     }
     this.button('h:back', 356, 230, 44, 20, '返回');
-    if (m.mechs[lo.mech]) this.button('h:go', 404, 230, 56, 20, this.reliefId ? '驰援' : '出击');
+    if (m.mechs[lo.mech]) this.button('h:go', 404, 230, 56, 20, this.reliefId ? '驰援' : '出击',{bg:0x26514e,fg:0xcaefe4});
     else this.button('h:unlock', 404, 230, 56, 20, '解锁 ' + MA.mechs[lo.mech].cost, { bg: 0x3a2a16 });
   };
   // 机体：左列三台，右边预览 + 六项数值
@@ -22720,9 +22727,9 @@ window.addEventListener('error', function (e) {
       this.txt(d.name, x + 46, y + 6, locked ? C.faint : C.text, { outline: OUT });
       this.txt(locked ? '未解锁 · ' + d.cost + ' 核心' : d.role, x + 46, y + 22, locked ? C.bad : C.dim, { outline: OUT });
     }
-    if (first) this.button('h:page:' + (this.mechPage - 1), 22, 166, 44, 14, '上一页');
-    if (first + 3 < ids.length) this.button('h:page:' + (this.mechPage + 1), 128, 166, 44, 14, '下一页');
-    this.ctxt((this.mechPage + 1) + '/' + Math.ceil(ids.length / 3), 97, 168, C.dim);
+    if (first) this.button('h:page:' + (this.mechPage - 1), 22, 166, 49, 19, '上一页');
+    if (first + 3 < ids.length) this.button('h:page:' + (this.mechPage + 1), 123, 166, 49, 19, '下一页');
+    this.ctxt((this.mechPage + 1) + '/' + Math.ceil(ids.length / 3), 97, 170, C.dim);
     d = MA.mechs[show]; locked = !m.mechs[show];
     x = 180; y = 36;
     this.frame(x, y, 278, 140, C.line);
@@ -22730,7 +22737,7 @@ window.addEventListener('error', function (e) {
     sp = this.mechSprite(show, this.previewView(show), show === sel ? lo : null, this.previewForm);
     this.previewMech(sp, x + 42, y + 109, 76, 100);
     this.rect(x + 14, y + 109, 52, 1, C.lineHi);
-    this.button('h:form', x + 8, y + 119, 70, 15, ['看展开形态', '看过载形态', '看常规形态'][this.previewForm]);
+    this.button('h:form', x + 6, y + 114, 73, 21, ['看展开形态', '看过载形态', '看常规形态'][this.previewForm]);
     this.txt(d.name, x + 84, y + 8, locked ? C.faint : C.hi, { outline: OUT });
     this.txt(d.role, x + 84 + this.tw(d.name) + 8, y + 8, C.dim, { outline: OUT });
     lines = MA.text.wrap(d.desc, 180);
@@ -22747,11 +22754,13 @@ window.addEventListener('error', function (e) {
       this.rect(x + 115, by + 3, Math.round(148 * Math.min(1, bars[j][1])), 5, j < 2 ? P.redL : j < 4 ? C.hi : C.cyan);
     }
     f = d.forms || [];
-    this.txt('形态（E 切换）：' + (f.length > 1 ? f[0].name + ' / ' + f[1].name : '只有一种'), 22, 182, C.dim, { outline: OUT });
-    this.txt('技能（F）：' + (d.ability === 'spell' ? '施法' : '践踏') + (d.innateAuto && MA.autos[d.innateAuto] ? '    自带：' + MA.autos[d.innateAuto].name : ''), 22, 198, C.dim, { outline: OUT });
+    var skill=(this.touchMode?'技能  ':'F  ')+(d.ability==='spell'?'施法':'践踏');
+    if(d.innateAuto&&MA.autos[d.innateAuto])skill+='  /  '+MA.autos[d.innateAuto].name;
+    this.txt((this.touchMode?'形态  ':'E  ')+f[0].name+' / '+f[1].name,22,188,C.text);
+    this.txt(skill,457,188,C.text,{align:'r'});
     var overdrive = this.previewForm === 2, formDetail = f[overdrive ? 2 : 1];
-    lines = MA.text.wrap((overdrive ? 'Q ' : 'E ') + formDetail.name + ' · ' + formDetail.desc, 430);
-    for (j = 0; j < lines.length && j < 2; j++) this.txt(lines[j], 22, 212 + j * 13, overdrive ? C.gold : C.dim, { outline: OUT });
+    lines = MA.text.wrap(formDetail.name + (overdrive ? (this.touchMode?' · 过载':' · Q') : '') + ' · ' + formDetail.desc, 434,{strict:true});
+    for (j = 0; j < lines.length && j < 2; j++) this.txt(lines[j], 22, 202 + j * 13, overdrive ? C.gold : C.dim, { outline: OUT });
   };
   // 装备：左边六个槽位，右边是当前槽位的部件格 + 说明
   UI.prototype.hangarGear = function () {
@@ -23238,15 +23247,16 @@ window.addEventListener('error', function (e) {
     if (!f || f.phase !== 'cruise') return;
     var leg = Math.floor(f.next / MA.ALLEYS), d = MA.campaign.region(run, leg);
     var local = MA.campaign.ledger(run);
-    this.panel(20, 151, 440, 110);
-    this.txt((f.confirmedId ? '航向已确认 · ' : '航向 ') + d.name + ' · ' + Math.max(0, Math.ceil(MA.campaign.cruiseSeconds - f.t)) + ' 秒后降落', 30, 157, C.hi, { outline: OUT });
-    if (local.gift) this.txt('商铺谢礼 +' + local.gift, 449, 157, C.gold, { align: 'r', outline: OUT });
-    this.txt('落地设施 · ' + MA.streetDeviceInfo(d.id).name, 30, 173, C.text, { outline: OUT });
-    this.txt('首领战联防 · ' + MA.campaign.service(MA.campaign.index(run, leg)).desc, 30, 188, C.ok, { outline: OUT });
-    this.button('flight:map', 30, 205, 419, 21, '2  查看地图');
-    if (local.friendly < 3) this.button('flight:buy', 30, 231, 204, 22, '1 商店通讯', { bg: 0x293727 });
-    else this.ctxt('店主已撤离', 132, 236, C.bad, { outline: OUT });
-    this.button('flight:land', 245, 231, 204, 22, '3 立即降落');
+    this.panel(20, 169, 440, 92);
+    this.txt((f.confirmedId ? '航向已确认 · ' : '航向 ') + d.name + ' · ' + Math.max(0, Math.ceil(MA.campaign.cruiseSeconds - f.t)) + ' 秒后降落', 30, 176, C.hi, {outline:OUT});
+    if(local.gift)this.txt('商铺谢礼 +'+local.gift,449,176,C.gold,{align:'r'});
+    this.txt('落地设施 · '+MA.streetDeviceInfo(d.id).name,30,192,C.text);
+    this.txt('首领战联防 · '+MA.campaign.service(MA.campaign.index(run, leg)).desc,30,207,C.ok);
+    var keys=!this.touchMode;
+    if(local.friendly<3)this.button('flight:buy',30,226,132,27,(keys?'1  ':'')+'商店补给');
+    else this.ctxt('店主已撤离',96,233,C.bad);
+    this.button('flight:map',170,226,132,27,(keys?'2  ':'')+'选择下一站',{fg:C.cyan});
+    this.button('flight:land',310,226,139,27,(keys?'3  ':'')+'立即降落',{bg:0x26514e});
   };
   // 屏幕边缘的方向箭头：实心小三角，尖端朝 (ux, uy)，带 1px 深色描边
   UI.prototype.arrow = function (x, y, ux, uy, col, blink) {
@@ -23514,10 +23524,16 @@ window.addEventListener('error', function (e) {
 
   // ---------- 暂停 ----------
   UI.prototype.pause = function () {
-    var G = this.G, items = [['p:resume', '继续'], ['p:map', '查看地图'], ['p:orders', this.touchMode ? '委托簿' : '委托簿 J'], ['p:help', '操作说明'], ['p:settings', '设置'], ['p:quit', this.confirm === 'p:quit' ? '再按一次确认放弃' : '放弃本局']], i, sl, y, nm, run;
-    this.panel(150, 52, 180, 150);
-    this.ctxt('暂停', 240, 60, C.hi, { outline: OUT });
-    for (i = 0; i < items.length; i++) this.button(items[i][0], 190, 77 + i * 20, 100, 18, items[i][1], items[i][0] === 'p:quit' && this.confirm === 'p:quit' ? { bg: 0x4a1a22 } : null);
+    var G=this.G,i,sl,y,nm,run;
+    this.panel(150,52,180,150);
+    this.button('p:resume',160,60,160,26,'继续战斗',{bg:0x26514e});
+    this.button('p:map',160,93,77,23,'战术图',{fg:C.cyan});
+    this.button('p:orders',243,93,77,23,'委托簿',{fg:C.cyan});
+    this.button('p:help',160,122,77,22,'操作说明');
+    this.button('p:settings',243,122,77,22,'设置');
+    this.rect(160,154,160,1,C.line);
+    this.button('p:quit',160,166,160,25,this.confirm==='p:quit'?'确认放弃本局':'放弃本局',
+      this.confirm==='p:quit'?{bg:0x4a1a22}:{fg:0xf39787});
     // 右侧：当前装配
     run = G.run;
     if (G.player && run) {
@@ -23531,14 +23547,19 @@ window.addEventListener('error', function (e) {
       var focusTag = (this.focus || '').split(':');
       var selected = focusTag[0] === 'resonance' ? focusTag[1] : this.inspectedTag;
       if (tags.indexOf(selected) < 0) selected = tags[0];
-      for (i = 0; i < tags.length; i++) {
-        var tag = tags[i], count = G.tags[tag], ty = 79 + i * 13;
+      var tagLimit=tags.length>8?7:8, startTag=Math.max(0,Math.floor(tags.indexOf(selected)/tagLimit)*tagLimit);
+      for (i = startTag; i < Math.min(tags.length,startTag+tagLimit); i++) {
+        var tag = tags[i], count = G.tags[tag], ty = 79 + (i-startTag) * 13;
         this.hot_(18, ty - 1, 118, 13, 'resonance:' + tag);
         if (tag === selected) this.rect(17, ty + 2, 2, 7, C.hi);
         this.txt(MA.TAG_NAME[tag], 22, ty, count >= 2 ? C.text : C.dim);
         for (var bar = 0; bar < 6; bar++) this.rect(57 + bar * 10 + Math.floor(bar / 2) * 2, ty + 4, 7, 4, bar < count ? C.cyan : C.line);
       }
-      this.ctxt('2 / 4 / 6 件激活', 77, 186, C.dim, { outline: OUT });
+      if(tags.length>8){
+        if(startTag)this.button('tagpage:'+tags[startTag-tagLimit],17,176,39,20,'上页');
+        this.ctxt((1+startTag/tagLimit)+'/'+Math.ceil(tags.length/tagLimit),77,180,C.dim);
+        if(startTag+tagLimit<tags.length)this.button('tagpage:'+tags[startTag+tagLimit],98,176,39,20,'下页');
+      }else this.ctxt('2 / 4 / 6 件激活', 77, 186, C.dim, { outline: OUT });
       if (selected) {
         var tier = Math.min(3, Math.floor(G.tags[selected] / 2)), bonus = MA.TAG_BONUS[selected];
         this.panel(12, 207, 456, 40);
@@ -23554,7 +23575,7 @@ window.addEventListener('error', function (e) {
         nm = run.slots[sl.k] ? MA[sl.tbl][run.slots[sl.k].id].name + (run.slots[sl.k].lv > 1 ? ' Lv' + run.slots[sl.k].lv : '') : '—';
         this.txt(nm, 462, y, run.slots[sl.k] ? C.text : C.faint, { align: 'r', outline: OUT });
       }
-      this.ctxt('遗物 ' + run.items.length + ' 件 · 模块 ' + Object.keys(G.player.modules).length + ' 个', 403, 182, C.dim, { outline: OUT });
+      this.ctxt('遗物 ' + run.items.length + ' / 模块 ' + Object.keys(G.player.modules).length, 403, 182, C.dim, { outline: OUT });
     }
   };
 
@@ -27176,9 +27197,11 @@ window.MA.districtViews = {
     this.rect(32, 64, 164, 1, C.line);
     this.txt(area ? '单区驰援' : '跨区巡航', 32, 76, C.text, { scale:2 });
     this.txt(area ? '本区三关 · 击败首领' : MA.DISTRICTS + ' 站 · ' + MA.DISTRICTS * MA.ALLEYS + ' 关', 32, 110, C.dim);
-    if (area) this.txt(area.name, 32, 135, C.cyan);
-    this.button('route:variant',32,152,164,20,MA.routeNames[variant]+' · 切换到'+MA.routeNames[(variant+1)%3],{fg:variant?C.gold:C.cyan});
-    this.button('route:open', 32, 178, 164, 20, '查看地图');
+    this.txt('路线',32,139,C.dim);
+    this.txt(MA.routeNames[variant],195,139,C.cyan,{align:'r'});
+    this.rect(32,162,164,1,C.line);
+    this.txt('驾驶员',32,176,C.dim);
+    this.txt(MA.pilots[this.G.meta.pilot].name,195,176,C.text,{align:'r'});
     var x = 215, y = 36;
     this.rect(x, y, 243, 173, C.panelHi); this.frame(x, y, 243, 173, C.lineHi);
     this.txt(area ? area.name : '跨区巡航', x + 10, y + 9, C.hi);
@@ -27204,7 +27227,7 @@ window.MA.districtViews = {
       this.txt('巡航途中可进入商店补给。', x + 10, y + 107, C.dim);
       this.txt(['切换路线，探索街区另一面。','支线含新敌群与巨型首领。','外环有六只新巨兽。'][variant],x+10,y+137,C.cyan);
     }
-    this.txt('出勤航线 · ' + (area ? area.name + ' 驰援' : '跨区巡航'), 22, 233, C.hi);
+    this.txt('同行 · '+MA.pilots[this.G.meta.partner].name,22,233,C.dim);
   };
   U.drawCrewHUD = function (C) {
     var g = this.G, r = g.run, p = g.player, d = g.duty, pilot = MA.pilots[r.pilot];
@@ -27319,11 +27342,11 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
       else if (key.startsWith('Arrow')) this.nav(key==='ArrowLeft'?2:key==='ArrowRight'?3:key==='ArrowUp'?0:1);
       return true;
     }
-    if (key==='v' && this.mapContext==='pause') {this.act('map:local'); return true;}
+    if (key==='v' && this.mapContext==='pause') {this.act(this.localChart?'map:atlas':'map:street'); return true;}
     if(this.mapDirectory) return this.directoryKey(key);
     if (this.localChart) {
       if (key==='Escape'||key==='Tab'||key==='Backspace') this.act('map:back');
-      else if (key==='Enter'||key===' ') this.act(this.focus==='map:orders'?'map:orders':this.focus==='map:back'?'map:back':'map:local');
+      else if (key==='Enter'||key===' ') this.act(this.focus||'map:back');
       else if (key.startsWith('Arrow')) this.nav(key==='ArrowLeft'?2:key==='ArrowRight'?3:key==='ArrowUp'?0:1);
       return true;
     }
@@ -27362,7 +27385,7 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     if (g.state === 'title' && this.screen === 'hangar') {
       context = 'hangar'; inspect = this.reliefId || MA.districts[0].id;
     } else if (g.state === 'fly' && g.fly && g.fly.phase === 'cruise') {
-      context = 'flight'; inspect = g.world.dcfg.id; g.fly.mapOpen = true;
+      context = 'flight'; inspect=MA.campaign.region(g.run,Math.floor(g.fly.next/MA.ALLEYS)).id; g.fly.mapOpen = true;
     } else if (g.state === 'play' && !this.screen && g.player && !g.player.dead) {
       context = 'pause'; inspect = g.world.dcfg.id;
       this.resumeAfterMap = !g.paused; g.paused = true;
@@ -27403,9 +27426,14 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
   U.mapAction = function (id) {
     var g = this.G, ctx = this.mapContext, choice = this.mapInspect;
     if(this.mapDirectory && document.activeElement===this.regionSearch) this.regionSearch.blur();
-    if(id==='map:variant' && ctx==='hangar' && this.mapDirectory){
-      if(this.regionFilter==='giant'&&this.mapVariant===2)this.regionFilter='all';
-      this.mapVariant=(this.mapVariant+1)%3; this.refreshDirectory(choice,this.regionPage); this.sfx('ui_move');return;
+    if(id.startsWith('map:variant:') && ctx==='hangar'){
+      var variant=Number(id.slice(12));
+      if(!Number.isInteger(variant)||!MA.routeNames[variant])return;
+      if(variant===0&&this.regionFilter==='giant')this.regionFilter='all';
+      this.mapVariant=variant;
+      if(this.mapDirectory)this.refreshDirectory(choice,this.regionPage);
+      else this.selectMapNode(choice,false);
+      this.sfx('ui_move');return;
     }
     if(this.ordersOpen && id==='map:contacts'){this.contactsOpen=true;this.contactPick=g.run.partner;this.focus=this.want='map:orders';this.sfx('ui_move');return;}
     if(this.contactsOpen&&id.startsWith('map:person:')){this.contactPick=id.slice(11);this.sfx('ui_move');return;}
@@ -27414,17 +27442,19 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
       this.contactsOpen=false;this.contactPick=null;this.ordersOpen=id==='map:orders';this.focus=this.want='map:back';this.sfx('ui_move');return;
     }
     if(this.mapDirectory && this.directoryAction(id)) return;
-    if(id==='map:directory'){this.showDirectory(false);this.sfx('ui_move');return;}
+    if(id==='map:locate'||(id==='map:confirm'&&!this.mapDirectory&&!this.mapOverview&&!this.find('map:node:'+choice))){
+      this.selectMapNode(choice,true);this.sfx('ui_move');return;
+    }
+    if(id==='map:directory'||id==='map:atlas'){
+      this.ordersOpen=false;this.contactsOpen=false;this.contactPick=null;
+      if(id!=='map:atlas'){this.showDirectory(false);this.sfx('ui_move');return;}
+    }
     if(id==='map:atlas'){
       this.hideDirectory();this.localChart=null;this.mapOverview=true;
       this.selectMapNode(choice,true);this.sfx('ui_move');return;
     }
     if(this.mapDirectory && id==='map:confirm' && !this.regionRows.length) return;
-    if (id==='map:local' && ctx==='pause') {
-      this.hideDirectory();this.mapOverview=true;
-      this.localChart = this.localChart ? null : MA.streetChart(g.world);
-      this.focus = this.want = 'map:local'; this.sfx('ui_move');
-    } else if (id.indexOf('map:node:') === 0) {
+    if (id.indexOf('map:node:') === 0) {
       var node = id.slice(9);
       if (indexOf(node) >= 0) { this.selectMapNode(node,false); this.sfx('ui_move'); }
     } else if (id==='map:zoom') {
@@ -27536,6 +27566,12 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     var dir=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].indexOf(key);
     if(dir<0) dir=['w','s','a','d'].indexOf(key);
     if(dir>=0){
+      if((this.focus||'').startsWith('map:node:') && dir>=2){
+        var next=this.regionPage+(dir===2?-1:1);
+        if(next>=0 && next*pageSize<this.regionRows.length){
+          this.usingKeys=true;this.refreshDirectory(null,next);this.sfx('ui_move');return true;
+        }
+      }
       this.nav(dir);
       if((this.focus||'').startsWith('map:node:')) this.selectMapNode(this.focus.slice(9),false);
     }else if(key==='Enter'||key===' '){
@@ -27557,63 +27593,93 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     }else return false;
     this.sfx('ui_move');return true;
   };
-  U.drawDirectory=function(C){
-    var flight=this.mapContext==='flight', leg=flight?Math.floor(this.G.fly.next/MA.ALLEYS):0;
-    var rows=this.regionRows, n=rows.length, pages=Math.ceil(n/pageSize), self=this;
-    this.rect(7,7,3,14,C.hi);
-    this.txt(flight?'选择下一站':'地区目录',16,8,C.text);
-    if (this.mapContext==='hangar') this.button('map:variant',82,3,91,23,MA.routeNames[this.mapVariant]+' · 切换',{fg:this.mapVariant?C.gold:C.cyan});
-    else if(!flight) this.txt(MA.routeNames[this.mapVariant],100,8,C.cyan);
-    this.button('map:atlas',378,3,93,23,'全程航图');
-    if(flight){
-      this.txt('第 '+(leg+1)+' 站 · '+n+' 个着陆区',132,9,C.cyan);
-    }else{
-      var tabs=(this.mapContext==='hangar'||this.mapVariant)?filters.concat([['giant','巨兽']]):filters;
-      tabs.forEach(function(f,i){self.tabBtn('map:filter:'+f[0],8+i*47,33,44,20,f[1],self.regionFilter===f[0]);});
-      this.txt(n+' 区',247,37,C.dim);
-      if(this.regionPage>0) this.button('map:prev',286,31,58,23,'上一页');
-      this.ctxt((pages?this.regionPage+1:0)+'/'+pages,367,37,C.dim);
-      if(this.regionPage+1<pages) this.button('map:next',393,31,78,23,'下一页');
-    }
-    var pageRows=rows.slice(this.regionPage*pageSize,(this.regionPage+1)*pageSize);
-    var shortlist=!flight&&pageRows.length<=2, single=shortlist&&pageRows.length===1;
-    pageRows.forEach(function(r,i){
-      var x=8+(i%2)*234, width=single?463:229, h=flight?70:shortlist?82:pageRows.length<=4?62:42;
-      var y=(flight?(n<=2?70:35):57)+Math.floor(i/2)*(h+3);
-      var id='map:node:'+r.id, selected=r.id===self.mapInspect, ink=selected?C.hi:C.lineHi;
-      self.rect(x,y,width,h,selected?0x313235:0x202a37);self.frame(x,y,width,h,selected?ink:C.line);
-      var iw=single?128:h>=60?77:58, ih=single?71:h>=60?44:33, iy=y+Math.floor((h-ih)/2);
-      self.drawDistrictPhoto(r.id,x+4,iy,iw,ih);
-      if(!flight && self.routeCleared(r.id)) {
-        self.rect(x+4,iy+ih-13,28,13,0x233b3a);self.txt('通关',x+6,iy+ih-13,C.cyan);
-      }
-      var tx=x+iw+10;
-      var textY=flight?7:shortlist?11:h>=60?13:5;
-      self.txt(r.name,tx,y+textY,selected?C.hi:C.text);
-      if(flight) {
-        var support=MA.campaign.service(r.di);
-        self.txt('支援 · '+support.name,tx,y+25,C.cyan);
-        self.txt(support.desc,tx,y+43,C.dim);
-        if(self.mapNodeState(r.id)==='target')self.txt('航向',x+iw-2,iy+ih-14,C.gold,{align:'r',outline:0x131824});
-      }else {
-        self.txt('第'+(r.leg+1)+'站 · '+r.boss,tx,y+textY+17,r.giant?C.gold:C.dim);
-        if(shortlist) self.txt((r.city?'城区':'野外')+' · '+(self.routeCleared(r.id)?'已通关':'未通关'),tx,y+textY+36,C.cyan);
-      }
-      if(self.isOn(id)) self.frame(x+1,y+1,width-2,h-2,C.text);
-      self.hot_(x,y,width,h,id);
+  // Navigation stays put across list, overview, zoom and the in-combat overlays.
+  U.mapTabs=function(C,active){
+    var self=this, pause=this.mapContext==='pause',flight=this.mapContext==='flight';
+    var tabs=pause?[['street','战术图'],['orders','委托簿'],['directory','目录'],['atlas','航图']]:
+        [['directory',flight?'落点':'选区'],['atlas','航图']];
+    tabs.forEach(function(tab,i){
+      var x=8+i*(pause?66:56),width=pause?62:52, key=tab[0];
+      if(pause && self.G.world.scenePending && i<2)return;
+      if(active===key){
+        self.rect(x,3,width,22,0x263748);self.rect(x,23,width,2,C.cyan);
+        self.ctxt(tab[1],x+(width>>1),8,C.cyan);
+      }else self.button('map:'+key,x,3,width,22,tab[1]);
     });
-    if(shortlist&&n){
-      var selectedRegion=pageRows.find(function(r){return r.id===self.mapInspect;})||pageRows[0];
-      selectedRegion.streets.forEach(function(name,i){
-        var x=8+i*156;
-        self.rect(x,145,151,42,0x202a37);self.frame(x,145,151,42,C.line);
-        self.txt(['第一巷','第二巷','首领巷'][i],x+6,149,C.dim);
-        self.txt(name,x+6,167,i===2?C.gold:C.text);
+    if(this.mapContext==='hangar'){
+      this.rect(123,6,1,16,C.lineHi);
+      MA.routeNames.forEach(function(name,i){
+        self.tabBtn('map:variant:'+i,132+i*49,3,45,22,name,self.mapVariant===i);
       });
     }
-    if(!n) {
-      this.ctxt('没有匹配的地区',240,100,C.text);
+    this.rect(8,27,464,1,C.line);
+  };
+  U.mapExit=function(){
+    var ctx=this.mapContext;
+    this.button('map:back',8,241,76,24,ctx==='hangar'?'返回机库':ctx==='flight'?'继续飞行':this.resumeAfterMap?'继续战斗':'返回暂停');
+  };
+  U.drawDirectory=function(C){
+    var flight=this.mapContext==='flight',rows=this.regionRows,n=rows.length,pages=Math.ceil(n/pageSize),self=this;
+    this.mapTabs(C,'directory');
+    if(flight){
+      var leg=Math.floor(this.G.fly.next/MA.ALLEYS);
+      this.txt('第 '+(leg+1)+' 站 · '+MA.routeNames[this.mapVariant],139,8,C.cyan);
+      this.txt('选择着陆区',471,8,C.dim,{align:'r'});
+      this.txt('可选落点  '+n,10,37,C.text);
+    }else{
+      var tabs=(this.mapContext==='hangar'||this.mapVariant)?filters.concat([['giant','巨兽']]):filters;
+      tabs.forEach(function(f,i){
+        self.tabBtn('map:filter:'+f[0],8+i*54,33,50,21,f[1],self.regionFilter===f[0]);
+      });
+    }
+    var shown=rows.slice(this.regionPage*pageSize,(this.regionPage+1)*pageSize);
+    var h=flight?Math.min(79,Math.floor(174/Math.max(1,shown.length))-3):26;
+    shown.forEach(function(r,i){
+      var y=59+i*(h+3),id='map:node:'+r.id,selected=r.id===self.mapInspect,hot=self.isOn(id);
+      self.rect(8,y,266,h,selected?0x343338:hot?C.sel:C.panelHi);
+      self.frame(8,y,266,h,selected?C.hi:hot?C.text:C.line);
+      if(selected)self.rect(8,y,3,h,C.hi);
+      var pw=h>55?81:36,ph=h>55?45:20;
+      self.drawDistrictPhoto(r.id,14,y+((h-ph)>>1),pw,ph);
+      if(flight){
+        var support=MA.campaign.service(r.di), tx=20+pw;
+        self.txt(r.name,tx,y+6,selected?C.hi:C.text);
+        if(self.mapNodeState(r.id)==='target')self.txt('航向',266,y+6,C.cyan,{align:'r'});
+        self.txt('联防 · '+support.name,tx,y+22,C.cyan);
+        if(h>55) MA.text.wrap(support.desc,162,{strict:true}).slice(0,2).forEach(function(s,j){self.txt(s,tx,y+39+j*13,C.dim);});
+      }else{
+        self.ctxt(('0'+(r.leg+1)).slice(-2),65,y+10,C.dim,{font:'pix'});
+        self.txt(r.name,80,y+7,selected?C.hi:C.text);
+        self.txt(r.boss,263,y+7,r.giant?C.gold:C.dim,{align:'r'});
+        if(self.routeCleared(r.id))self.rect(267,y+10,3,6,C.ok);
+      }
+      self.hot_(8,y,266,h,id);
+    });
+    if(!flight&&shown.length>0&&shown.length<=3){
+      var region=shown.find(function(r){return r.id===self.mapInspect;})||shown[0];
+      var boss=MA.bosses[MA.variantDistrict(MA.districts[region.di],this.mapVariant).boss];
+      var start=62+shown.length*29, device=MA.streetDeviceInfo(region.id);
+      this.rect(8,start,266,230-start,0x192231);
+      this.txt('首领 · '+boss.name,15,start+6,C.gold);
+      var note=MA.text.wrap(boss.phaseHint||boss.desc,250,{strict:true}).slice(0,3);
+      note.forEach(function(s,i){self.txt(s,15,start+23+i*14,C.text);});
+      if(shown.length<3){
+        var at=start+28+note.length*14;
+        this.txt('设施 · '+device.name,15,at,C.cyan);
+        MA.text.wrap(device.hint,250,{strict:true}).slice(0,Math.floor((230-at-17)/14)).forEach(function(s,i){
+          self.txt(s,15,at+17+i*14,C.dim);
+        });
+      }
+    }
+    if(!n){
+      this.ctxt('没有匹配的地区',240,101,C.text);
       this.button('map:reset',183,129,114,24,'显示全部地区');
+    }else if(!flight){
+      if(pages>1){
+        if(this.regionPage>0)this.button('map:prev',95,241,53,24,'上一页');
+        if(this.regionPage+1<pages)this.button('map:next',221,241,53,24,'下一页');
+        this.ctxt((this.regionPage+1)+' / '+pages,184,247,C.dim);
+      }else this.ctxt('共 '+n+' 区',183,247,C.dim);
     }
   };
 })(window.MA);
@@ -27934,15 +28000,26 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
       } else overviewArt=MA.routeAtlas.bakeOverview();
     }
     ui.buf.set(overviewArt,TOP*W);
-    ui.rect(7,7,3,13,C.hi); ui.txt('地区航线图',15,7,C.text);
-    ui.txt('全程  '+groups.length+' 站 / '+MA.districts.length+' 区',95,7,C.dim);
-    ui.button('map:zoom',390,3,81,20,'放大查看');
+    ui.mapTabs(C,'atlas');
+    ui.txt(groups.length+' 站 / '+MA.districts.length+' 区',289,8,C.dim);
+    ui.button('map:zoom',388,3,84,22,'放大查看');
     ui.frame(4,TOP-1,472,FLOOR-TOP+3,C.lineHi);
     var hovered;
     overviewColumns.forEach(function (col,leg) {
       var middle=overviewX(leg);
       var selected=col.some(function (n) { return n.id===ui.mapInspect; });
-      ui.rect(middle-10,31,20,10,selected ? 0x544127 : 0x222f3a);
+      var reachable=ui.mapContext==='flight'&&ui.mapCanChoose(col[0].id);
+      var here=ui.mapContext!=='hangar'&&col.some(function(n){return ui.mapNodeState(n.id)==='here';});
+      if(ui.mapContext==='flight'&&!reachable&&!here&&!selected){
+        var edge=LEFT+Math.round(leg*VIEW/groups.length);
+        ui.blend(edge,42,LEFT+Math.round((leg+1)*VIEW/groups.length)-edge,147,0x111726,.46);
+      }
+      if(reachable||here||selected){
+        var shade=reachable?C.cyan:here?C.ok:C.hi;
+        ui.rect(middle-11,42,22,1,shade);
+        ui.rect(middle-11,187,22,2,shade);
+      }
+      ui.rect(middle-10,31,20,10,selected?0x544127:reachable?0x205269:here?0x235044:0x222f3a);
       ui.ctxt(String(leg+1),middle,33,selected ? C.hi : C.text,{font:'pix'});
       ui.hot_(middle-11,30,22,13,'map:jump:'+leg);
       col.forEach(function (n) {
@@ -27968,21 +28045,12 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     }
   }
   function navigation(ui,C,offset){
-    var ctx=ui.mapContext, count=groups.length, first=clamp(Math.floor((offset+3)/STEP),0,count-1);
-    ui.rect(7,7,3,13,C.hi);ui.txt('地区航线图',15,7,C.text);
-    ui.txt((first+1)+'–'+Math.min(count,Math.ceil(offset/STEP)+3)+' / '+count+'站',91,7,C.dim);
-    var x=164, width=119, selected=MA.campaign.legFor(MA.districts.findIndex(function(d){return d.id===ui.mapInspect;}));
-    for(var i=0;i<count;i++){
-      var x0=x+Math.floor(i*width/count), x1=x+Math.floor((i+1)*width/count);
-      var visible=FIRST+i*STEP-offset>=LEFT&&FIRST+i*STEP-offset<RIGHT;
-      ui.rect(x0+1,10,x1-x0-2,5,selected===i?C.hi:visible?C.cyan:C.line);
-      ui.hot_(x0,3,x1-x0,20,'map:jump:'+i);
-    }
-    ui.button('map:zoom',291,3,59,20,'全程总览');
-    if(offset>0) ui.button('map:west',356,3,52,20,'向西');
-    else ui.ctxt('向西',382,7,C.faint);
-    if(offset<MA.routeAtlas.limit()) ui.button('map:east',419,3,52,20,'向东');
-    else ui.ctxt('向东',445,7,C.faint);
+    ui.mapTabs(C,'atlas');
+    if(offset>0)ui.button('map:west',284,3,49,22,'向西');
+    else ui.ctxt('向西',308,8,C.faint);
+    ui.button('map:zoom',339,3,78,22,'全程总览');
+    if(offset<MA.routeAtlas.limit())ui.button('map:east',423,3,49,22,'向东');
+    else ui.ctxt('向东',447,8,C.faint);
     ui.frame(4,TOP-1,472,FLOOR-TOP+3,C.lineHi);
   }
   function details(ui,C) {
@@ -27990,33 +28058,58 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     var ctx=ui.mapContext, state=ui.mapNodeState(id), c=colors[state], choose=ui.mapCanChoose(id);
     var device=MA.streetDeviceInfo(id), boss=MA.bosses[area.boss], info=status[state];
     if(ctx==='pause'&&ui.G.run.reliefId&&state==='missed') info='本次驰援区外';
-    ui.frame(9,195,78,44,C.lineHi);
-    if(MA.districtViews&&MA.districtViews.images[id]) ui.drawDistrictPhoto(id,10,196,76,42);
-    else ui.drawRouteLandmark(id,10,196,76,42);
-    ui.rect(94,193,3,13,c);ui.txt('第'+ordinal(leg+1)+'站 / '+area.name,102,193,C.text);
-    if(ctx==='hangar'){
+    if(ui.mapDirectory){
+      var row=ui.regionRows.find(function(r){return r.id===id;});
       var kit=MA.campaign.reliefKit(leg);
-      info=MA.routeNames[ui.mapVariant]+' / 驰援装备 Lv'+kit.lv+'  /  援款 '+kit.scrap;
-    }else if(ctx==='flight'&&choose){
-      info=status[state]+'  /  抵达支援 · '+MA.campaign.service(di).name;
+      ui.rect(284,33,188,199,C.panelHi);ui.frame(284,33,188,199,C.lineHi);
+      ui.txt(row.name,291,39,C.hi);
+      ui.txt(ctx==='hangar'?(ui.routeCleared(id)?'已通关':row.city?'城区':'野外'):info,465,39,C.cyan,{align:'r'});
+      ui.drawDistrictPhoto(id,291,56,174,86);
+      if(ctx==='hangar'){
+        ui.txt('驰援 Lv'+kit.lv,291,148,C.cyan);
+        ui.txt('援款 '+kit.scrap,465,148,C.gold,{align:'r'});
+      }else{
+        ui.txt('首领',291,148,C.dim);ui.txt(boss.name,465,148,C.gold,{align:'r'});
+      }
+      ui.txt('设施',291,164,C.dim);ui.txt(device.name,465,164,C.text,{align:'r'});
+      ui.rect(291,181,174,1,C.line);
+      var first=area.expedition?MA.expeditionBattles.titles[MA.expeditionBattles.mode(area,0,ui.mapVariant)]:'清剿';
+      var second=area.expedition?MA.expeditionBattles.titles[MA.expeditionBattles.mode(area,1,ui.mapVariant)]:'清剿';
+      row.streets.forEach(function(street,i){
+        ui.txt((i+1)+'  '+street,291,185+i*14,C.text);
+        ui.txt([first,second,'首领战'][i],465,185+i*14,i===2?C.gold:C.dim,{align:'r'});
+      });
+      if(ctx==='flight')ui.txt(MA.campaign.service(di).desc,94,247,C.cyan);
+      if(ctx==='pause')ui.txt(MA.routeNames[ui.mapVariant]+' · 第 '+(leg+1)+' 站',464,247,C.cyan,{align:'r'});
+    }else{
+      ui.frame(9,194,74,40,C.lineHi);
+      ui.drawDistrictPhoto(id,10,195,72,38);
+      ui.rect(91,194,3,12,c);
+      ui.txt('第'+ordinal(leg+1)+'站 / '+area.name,100,193,C.text);
+      if(ctx==='hangar'){
+        var gear=MA.campaign.reliefKit(leg);
+        info='驰援 Lv'+gear.lv+'  /  援款 '+gear.scrap;
+      }else if(ctx==='flight'&&choose)info=status[state]+'  /  联防 · '+MA.campaign.service(di).name;
+      ui.txt(info,470,193,C.cyan,{align:'r'});
+      ui.txt('首领 · '+boss.name+'    设施 · '+device.name,91,207,C.gold);
+      var hint=device.hint;
+      if(area.expedition){
+        var battles=MA.expeditionBattles;
+        hint='任务 · '+[0,1].map(function(street){return battles.titles[battles.mode(area,street,ui.mapVariant)];}).join(' / ');
+      }
+      var lines=MA.text.wrap(hint,366,{strict:true});
+      ui.txt(lines[0]+(lines.length>1?'…':''),91,221,C.dim);
     }
-    ui.txt(info,469,193,C.cyan,{align:'r'});
-    var names=(device?'设施 · '+device.name+'    ':'')+(boss?'首领 · '+boss.name:'');
-    ui.txt(names,95,207,C.gold);
-    var hint=device ? device.hint : '点选地区查看任务。';
-    var lines=MA.text.wrap(hint,375,{strict:true});
-    if(area.expedition && boss) {
-      var battles=MA.expeditionBattles;
-      var tasks=[0,1].map(function(street){return battles.titles[battles.mode(area,street,ui.mapVariant)];});
-      lines=['任务 · '+tasks.join(' / ')].concat(MA.text.wrap(boss.phaseHint || boss.desc,375,{strict:true})).slice(0,2);
+    ui.rect(8,236,464,1,C.line);
+    ui.mapExit();
+    if(ctx==='hangar'){
+      if(!ui.mapDirectory)ui.txt('第 '+(leg+1)+' 站 · '+(ui.routeCleared(id)?'已通关':'未通关'),98,247,C.dim);
+      ui.button('map:tour',284,241,88,24,'全程巡航');
     }
-    lines.forEach(function(s,i){ui.txt(s,95,(lines.length>1?220:224)+12*i,C.dim);});
-    ui.rect(5,243,470,1,C.line);
-    ui.button('map:back',9,246,79,22,ctx==='flight'?'继续飞行':ctx==='hangar'?'返回机库':'返回');
-    if(ctx==='hangar') ui.button('map:tour',96,246,98,22,'完整巡航');
-    if(ctx==='pause') ui.button('map:local',104,247,105,20,'本巷战术图');
-    if(!ui.mapDirectory)ui.button('map:directory',ctx==='pause'?222:ctx==='hangar'?207:101,247,96,21,ctx==='flight'?'下一站选区':'地区目录');
-    if(choose&&ctx!=='pause')ui.button('map:confirm',363,246,108,22,ctx==='hangar'?'选择驰援':'确认航向',{bg:0x235468,fg:0xd0f7fa});
+    if(!ui.mapDirectory&&!ui.mapOverview&&!ui.find('map:node:'+id))
+      ui.button('map:locate',378,241,94,24,'定位所选',{fg:C.cyan});
+    else if(choose&&ctx!=='pause')ui.button('map:confirm',378,241,94,24,ctx==='hangar'?'单区驰援':'确认航向',{bg:0x235468,fg:0xd0f7fa});
+    else if(ctx==='flight')ui.txt('仅能选择下一站的落点',471,247,C.dim,{align:'r'});
   }
   U.drawRouteMap=function(C){
     if (this.ordersOpen) { this.drawOrders(C); return; }
@@ -28026,7 +28119,7 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     if(this.mapDirectory) {
       this.drawDirectory(C);
       if(this.regionRows.length) details(this,C);
-      else this.button('map:back',9,246,84,21,'返回');
+      else this.mapExit();
       return;
     }
     if (this.mapOverview) { overview(this,C); details(this,C); return; }
@@ -28099,8 +28192,8 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     var ui=this, a=ui.localChart, g=ui.G, w=g.world, p=g.player;
     ui.buf.fill(SS.packC(0x121829));
     var city=MA.expeditionCities.districts[w.dcfg.id];
-    ui.rect(7,8,3,13,C.hi); ui.txt((city?city.name:w.dcfg.name)+' / '+w.streetPlan.name,15,8,C.text);
-    ui.txt('本巷战术图',471,8,C.dim,{align:'r'});
+    ui.mapTabs(C,'street');
+    ui.txt((city?city.name:w.dcfg.name)+' / '+w.streetPlan.name,471,8,C.text,{align:'r'});
     ui.frame(left-1,top-1,W+2,H+2,C.lineHi);
     for(var y=0;y<H;y++) ui.buf.set(a.data.subarray(y*W,(y+1)*W),(y+top)*MA.VW+left);
     var symbols={
@@ -28134,9 +28227,8 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
       ui.rect(368,edge,101,1,C.line);
       MA.text.wrap(MA.expeditionCities.hint(city),96,{strict:true}).slice(0,6).forEach(function(line,i){ui.txt(line,369,edge+9+i*13,C.dim);});
     }
-    ui.button('map:back',8,244,90,21,ui.resumeAfterMap?'继续战斗':'返回暂停');
-    ui.button('map:orders',170,244,120,21,ui.touchMode?'委托簿':'委托簿 J',{fg:C.cyan});
-    ui.button('map:local',362,244,110,21,'地区航线图');
+    ui.mapExit();
+    ui.txt(MA.routeNames[g.run.variant]+' · 第 '+(Math.floor(g.run.alley/MA.ALLEYS)+1)+' 站  /  第 '+(g.run.alley%MA.ALLEYS+1)+' 巷',470,247,C.dim,{align:'r'});
   };
 })(window.MA,window.SS);
 
@@ -28255,10 +28347,10 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     if(this.contactsOpen){this.contactsPanel(C,true);return;}
     var g=this.G,ui=this;
     ui.buf.fill(SS.packC(0x121829));
-    ui.rect(8,7,3,14,C.hi);ui.txt('委托簿',17,8,C.text);
+    ui.mapTabs(C,'orders');
     ui.txt(g.world.dcfg.name+' / '+g.world.streetPlan.name,470,8,C.dim,{align:'r'});
     [battle(g),local(g),houses(g)].forEach(function(row,i){
-      var y=28+i*72,ink=[C.cyan,C.ok,C.gold][i],pilot=MA.pilots[row.who];
+      var y=31+i*69,ink=[C.cyan,C.ok,C.gold][i],pilot=MA.pilots[row.who];
       ui.rect(8,y,464,68,0x202a37);ui.frame(8,y,464,68,C.line);
       ui.rect(8,y,3,68,ink); ui.rect(12,y+1,61,66,0x192330);
       ui.contactPortrait(row.who,23,y+2);
@@ -28268,9 +28360,8 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
       MA.text.wrap(row.desc,379,{strict:true}).slice(0,2).forEach(function(t,n){ui.txt(t,83,y+21+13*n,C.text);});
       ui.txt(row.pay,83,y+50,ink);
     });
-    ui.button('map:back',8,246,94,21,ui.resumeAfterMap?'继续战斗':'返回暂停');
-    ui.button('map:contacts',148,246,184,21,'街坊 · '+MA.pilots[g.run.partner].name+' 个人委托',{fg:C.gold});
-    ui.button('map:street',363,246,109,21,'本巷战术图');
+    ui.mapExit();
+    ui.button('map:contacts',283,241,189,24,'街坊 · '+MA.pilots[g.run.partner].name+' 个人委托',{fg:C.gold});
   };
   MA.orders={settle:settle,deliver:deliver,defend:defend,dutyPaid:dutyPaid,eligible:eligible};
 })(window.MA,window.SS);
