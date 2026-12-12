@@ -12,7 +12,7 @@
   #frame { position: absolute; left: 0; top: 0; width: 480px; height: 270px; transform-origin: 0 0; line-height: 0; box-shadow: 0 0 0 1px #2b3142; }
   /* crisp-edges 在前、pixelated 在后：两个都支持的浏览器用 pixelated（放大时严格最近邻），只支持一个的用那一个 */
   #frame canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; image-rendering: crisp-edges; image-rendering: pixelated; display: block; }
-  #stage { cursor: none; touch-action: none; }
+  #stage { cursor: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
   #ui { pointer-events: none; }
   #region-search { position:absolute; top:3px; left:284px; width:188px; height:22px; box-sizing:border-box; padding:2px 6px;
     font:12px/1.2 "Microsoft YaHei","PingFang SC",sans-serif; background:#1b2634; border:1px solid #697789; border-radius:0; color:#e3e7e0; user-select:text; touch-action:manipulation; }
@@ -22954,7 +22954,7 @@ window.addEventListener('error', function (e) {
   // ---------- 操作说明 ----------
   UI.prototype.help = function () {
     var rows = [
-      ['WASD / 方向键', '移动'], ['鼠标', '瞄准'], ['左键', '主武器（轨道炮、冲角要按住蓄力）'], ['右键', '副武器；空槽时发动机体技能'],
+      ['WASD / 方向键', '移动'], ['鼠标', '瞄准'], ['左键', '主武器（轨道炮、冲角要按住蓄力）'], ['右键 / C', '副武器，空槽时发动机体技能'],
       ['空格', '冲刺：瞬间位移，途中无敌'], ['F / Shift', '践踏；装了法术就是施法'], ['E / Q', '切换常驻形态 / 满电过载八秒'], ['R', '驾驶员战技，奖励界面重随'], ['ESC / P、M', '暂停、静音']
     ], tips = [
       '保住四分之三房屋，每巷交战 18 / 38 秒有谢礼。',
@@ -23033,7 +23033,7 @@ window.addEventListener('error', function (e) {
     var rowA = nRel > 0 || !!run.slots.auto || !!run.slots.spell, rowB = nMod > 0, rowC = nMod > 9;
     ws = G.wstats(run.slots.main); wd = MA.weapons[ws.id]; sl = run.slots.sub;
     var mainText = wd.name + ' Lv' + run.slots.main.lv;
-    var subKey = this.touchMode ? '副武' : '右键';
+    var subKey = this.touchMode ? '副武' : '右键/C';
     var subText = sl ? subKey + ' ▸ ' + MA.weapons[sl.id].name + ' Lv' + sl.lv : subKey + ' = ' + (p.ability === 'spell' ? '施法' : '践踏');
     var scrapWidth = this.tw(String(run.scrap), { font:'pix' });
     var reviveText = run.revive > 0 ? '复活 ×' + run.revive : '';
@@ -23226,7 +23226,7 @@ window.addEventListener('error', function (e) {
       }
     }
     if (run.alley === 0 && run.time < 14 && G.phase !== 'clear') {
-      var firstHint = this.touchMode ? '左摇杆移动 · 右侧摇杆各自瞄准和开火' : 'WASD 移动 · 左右键武器 · 空格冲刺 · F ' + (p.ability === 'spell' ? '施法' : '践踏');
+      var firstHint = this.touchMode ? '左摇杆移动 · 右侧摇杆各自瞄准和开火' : 'WASD 移动 · 左键主武 · 右键或 C 副武 · 空格冲刺 · F ' + (p.ability === 'spell' ? '施法' : '践踏');
       this.ctxt(run.time < 7 ? firstHint : (this.touchMode ? '变形 ' : 'E ') + p.def.forms[1].name + ' · ' + MA.stanceHints[p.mech] + (this.touchMode ? '　满电可过载' : '　Q 过载'), 240, 250, C.text, { outline: OUT });
     }
 
@@ -28897,13 +28897,96 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
   function wake() { if (MA.audio) MA.audio.unlock(); }
   var touch = MA.touchControls(G, ui, fit, wake);
 
+  // The gesture starts on press, long before contextmenu. Keep the whole drag on
+  // the stage, including a second button pressed while the first is held.
+  var rightPointer = null, lastRightUp = null;
+  function clearTriggers() {
+    mouse.down = mouse.right = keys.c = false;
+    G.input.fire = G.input.fire2 = false;
+  }
+  function resetInput() {
+    for (var kk in keys) keys[kk] = false;
+    clearTriggers(); moveAxes();
+    var id = rightPointer;
+    rightPointer = null;
+    if (id !== null && stageCv.hasPointerCapture(id)) stageCv.releasePointerCapture(id);
+  }
+  function blockGesture(e) {
+    if (e.cancelable) e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+  function rightDrag(e) {
+    if (e.pointerType === 'touch') return;
+    if (e.type === 'pointerdown' || (e.button === 2 && (e.buttons & 2))) lastRightUp = null;
+    var held = !!(e.buttons & 2);
+    // Chorded button changes dispatch pointermove instead of a second pointerdown.
+    if (rightPointer === null) {
+      if (e.target !== stageCv || e.button !== 2) return;
+      if (!held) { blockGesture(e); return; }
+      rightPointer = e.pointerId;
+      wake();
+      if (!ui.wantsPointer()) {
+        if (G.hasSub()) mouse.right = true;
+        else G.input.stomp = true;
+      }
+      // A browser may already have cancelled the pointer for a native gesture.
+      try { stageCv.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    if (e.pointerId !== rightPointer) return;
+    blockGesture(e);
+    toStage(e);
+    if (!(e.buttons & 1)) mouse.down = false;
+    else if (e.button === 0 && !ui.wantsPointer()) mouse.down = true;
+    if (!held) {
+      mouse.right = false;
+      rightPointer = null;
+      // On Windows contextmenu can target the element under the release
+      // position after pointer capture has already been dropped.
+      lastRightUp = {x:e.clientX, y:e.clientY, at:e.timeStamp};
+    }
+  }
+  ['pointerdown','pointermove','pointerup'].forEach(function (name) {
+    global.addEventListener(name, rightDrag, {capture:true, passive:false});
+  });
+  // Some gesture extensions listen for legacy mouse events on the document.
+  ['mousedown','mousemove','mouseup','contextmenu','auxclick','dragstart'].forEach(function (name) {
+    global.addEventListener(name, function (e) {
+      if (e.target !== stageCv && rightPointer === null) {
+        if (!lastRightUp || e.button !== 2 || e.timeStamp-lastRightUp.at > 400 ||
+            Math.abs(lastRightUp.x-e.clientX)>2 || Math.abs(lastRightUp.y-e.clientY)>2) return;
+      }
+      if (name === 'contextmenu' || name === 'dragstart' || e.button === 2 || (e.buttons & 2)) blockGesture(e);
+    }, {capture:true, passive:false});
+  });
+  function cancelPointer(e) {
+    if (e.pointerType === 'touch') return;
+    if (e.pointerId === rightPointer || (e.type === 'pointercancel' && e.target === stageCv)) {
+      rightPointer = null;
+      mouse.right = mouse.down = false;
+    }
+  }
+  global.addEventListener('pointercancel', cancelPointer, true);
+  stageCv.addEventListener('lostpointercapture', cancelPointer);
+  global.addEventListener('blur', resetInput);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) resetInput(); });
+
   global.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     wake();
     var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === '/' && ui.mapDirectory && ui.mapContext !== 'flight') e.preventDefault();
     if (k === 'Tab' || k === ' ' || k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') e.preventDefault();
-    if (ui && ui.key(k, e)) return;
+    if (ui && ui.key(k, e)) {
+      if (ui.inMenu()) clearTriggers();
+      return;
+    }
+    if (k === 'c') {
+      if (!e.repeat) {
+        if (G.hasSub()) keys.c = true;
+        else G.input.stomp = true;
+      }
+      return;
+    }
     if (!e.repeat) {
       if (k === ' ') G.input.dash = true;
       else if (k === 'f' || k === 'Shift') G.input.stomp = true;      // 践踏 / 施法
@@ -28919,9 +29002,9 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
   global.addEventListener('keyup', function (e) {
     keys[e.key.toLowerCase()] = false; moveAxes();
   });
-  global.addEventListener('blur', function () { for (var kk in keys) keys[kk] = false; mouse.down = false; mouse.right = false; G.input.fire = false; G.input.fire2 = false; moveAxes(); });
   frameEl.addEventListener('pointermove', function (e) { if (e.pointerType !== 'touch' || ui.inMenu()) toStage(e); });
   frameEl.addEventListener('pointerdown', function (e) {
+    if (e.target !== stageCv) return;
     wake(); toStage(e);
     if (e.pointerType === 'touch') {
       if (ui.inMenu()) ui.click(mouse.x, mouse.y);
@@ -28930,15 +29013,12 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     if (e.button === 0) {
       if (ui && ui.click(mouse.x, mouse.y)) return;
       mouse.down = true;
-    } else if (e.button === 2) {
-      if (ui && ui.wantsPointer && ui.wantsPointer()) return;
-      if (G.hasSub()) mouse.right = true; else G.input.stomp = true;   // 没装副武器时右键 = 践踏
     }
     e.preventDefault();
   });
-  global.addEventListener('pointerup', function (e) { if (e.button === 0) mouse.down = false; else if (e.button === 2) mouse.right = false; });
-  frameEl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-
+  global.addEventListener('pointerup', function (e) {
+    if (e.pointerType !== 'touch' && e.button === 0) mouse.down = false;
+  });
   // 每步逻辑之前：把准星换算成世界坐标、决定是否开火
   function applyPointer() {
     if (ui && ui.touchMode) {
@@ -28947,8 +29027,9 @@ window.MA.routeOverview = "EMUQxRDFEMUQxYRtc8xzzHPMc8xzzHPMc8xzzGNLY0tri2uLc8xzz
     }
     aim();
     var free = !(ui && ui.wantsPointer && ui.wantsPointer());
-    G.input.fire = mouse.down && free;
-    G.input.fire2 = mouse.right && free;
+    if (!free) clearTriggers();
+    G.input.fire = mouse.down;
+    G.input.fire2 = mouse.right || !!keys.c;
   }
 
   // ---------- 主循环 ----------
